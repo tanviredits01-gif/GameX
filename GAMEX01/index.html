@@ -1,0 +1,2361 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>GameX — Play Together. Anywhere. Anytime.</title>
+  <script>
+    /* Runs before first paint: a saved session means the sign-in screen is never shown */
+    (function () {
+      var has = false;
+      try { has = !!JSON.parse(localStorage.getItem('gamex_session') || 'null'); } catch (e) {}
+      document.documentElement.dataset.session = has ? 'in' : 'out';
+    })();
+  </script>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Supabase JS (for Continue with Google) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- Google Fonts: Inter & Space Grotesk -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Space Grotesk', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              violet: '#7c3aed',
+              cyan: '#06b6d4',
+              indigo: '#4f46e5',
+              neon: '#a855f7',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Signed-in users get the dashboard straight away; the sign-in screen stays hidden */
+    html[data-session="in"] #authScreen { display: none !important; }
+    html[data-session="in"] #dashboardApp { display: flex !important; }
+    html[data-session="out"] #dashboardApp { display: none !important; }
+
+    /* Custom Animations & Glassmorphism */
+    body {
+      font-family: 'Inter', sans-serif;
+      overflow-x: hidden;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .font-display {
+      font-family: 'Space Grotesk', sans-serif;
+    }
+
+    .glass {
+      background: rgba(255, 255, 255, 0.72);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.5);
+    }
+
+    .dark .glass {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+    }
+
+    .cyber-grid {
+      background-image:
+        linear-gradient(to right, rgba(99, 102, 241, 0.08) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(99, 102, 241, 0.08) 1px, transparent 1px);
+      background-size: 44px 44px;
+    }
+
+    .dark .cyber-grid {
+      background-image:
+        linear-gradient(to right, rgba(139, 92, 246, 0.1) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(6, 182, 212, 0.08) 1px, transparent 1px);
+    }
+
+    .neon-glow {
+      box-shadow: 0 0 24px rgba(124, 58, 237, 0.35), 0 0 48px rgba(6, 182, 212, 0.18);
+    }
+
+    .neon-btn {
+      background: linear-gradient(135deg, #7c3aed 0%, #4f46e5 50%, #06b6d4 100%);
+      background-size: 200% 200%;
+      transition: all 0.3s ease;
+    }
+
+    .neon-btn:hover {
+      background-position: right center;
+      transform: translateY(-1px);
+      box-shadow: 0 8px 25px rgba(124, 58, 237, 0.42);
+    }
+
+    @keyframes pulseRing {
+      0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.75); }
+      70% { transform: scale(1); box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
+      100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+    }
+
+    .speaking-ring {
+      animation: pulseRing 1.4s infinite;
+    }
+
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-8px); }
+    }
+
+    .animate-float {
+      animation: floatSlow 5s ease-in-out infinite;
+    }
+
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(14px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .fade-in-up {
+      animation: fadeSlideUp 0.35s ease-out forwards;
+    }
+
+    /* Custom scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(124, 58, 237, 0.6); }
+
+    canvas.game-canvas {
+      touch-action: none;
+      user-select: none;
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* High-Graphics 3D/Neon Game Card Styles */
+    .game-card-3d {
+      position: relative;
+      transform-style: preserve-3d;
+      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s ease, border-color 0.35s ease;
+    }
+
+    .game-card-3d:hover {
+      transform: translateY(-7px) scale(1.018);
+    }
+
+    .game-card-3d .game-art-layer {
+      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .game-card-3d:hover .game-art-layer {
+      transform: scale(1.07) translateY(-2px);
+    }
+
+    .game-shine {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(115deg, transparent 20%, rgba(255, 255, 255, 0.28) 45%, rgba(255, 255, 255, 0.08) 55%, transparent 75%);
+      transform: translateX(-120%);
+      transition: transform 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+      pointer-events: none;
+      z-index: 20;
+    }
+
+    .game-card-3d:hover .game-shine {
+      transform: translateX(120%);
+    }
+
+    .game-play-btn {
+      position: relative;
+      overflow: hidden;
+      transition: transform 0.2s ease, box-shadow 0.25s ease, filter 0.2s ease;
+    }
+
+    .game-play-btn:hover {
+      transform: translateY(-1px);
+      filter: brightness(1.08);
+    }
+
+    .game-play-btn:active {
+      transform: translateY(1px) scale(0.98);
+    }
+
+    /* ---- Upgraded high-graphics game buttons ---- */
+    .play-btn-3d {
+      position: relative;
+      overflow: hidden;
+      border-radius: 16px;
+      padding: 6px 12px 6px 6px;
+      box-shadow: 0 5px 0 rgba(0,0,0,0.3), 0 16px 28px -10px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.5);
+      transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.2s ease;
+    }
+    .play-btn-3d:hover {
+      transform: translateY(-2px);
+      filter: brightness(1.1) saturate(1.12);
+      box-shadow: 0 7px 0 rgba(0,0,0,0.3), 0 22px 36px -10px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.55), 0 0 28px rgba(255,255,255,0.2);
+    }
+    .play-btn-3d:active {
+      transform: translateY(4px);
+      box-shadow: 0 1px 0 rgba(0,0,0,0.3), 0 6px 12px -6px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.35);
+    }
+    .play-btn-3d::after {
+      content: "";
+      position: absolute;
+      top: 0; bottom: 0; left: -60%;
+      width: 38%;
+      background: linear-gradient(100deg, transparent, rgba(255,255,255,0.5), transparent);
+      transform: skewX(-20deg);
+      animation: btnSweep 3.4s ease-in-out infinite;
+      pointer-events: none;
+    }
+    @keyframes btnSweep { 0%, 55% { left: -60%; } 100% { left: 135%; } }
+    .play-btn-thumb {
+      position: relative;
+      width: 58px; height: 42px;
+      flex-shrink: 0;
+      border-radius: 11px;
+      overflow: hidden;
+      background: radial-gradient(circle at 30% 25%, rgba(255,255,255,0.4), rgba(0,0,0,0.35));
+      border: 1.5px solid rgba(255,255,255,0.55);
+      box-shadow: inset 0 0 10px rgba(0,0,0,0.35), 0 3px 8px rgba(0,0,0,0.35);
+    }
+    .play-btn-thumb svg { width: 100%; height: 100%; transform: scale(1.18); transition: transform 0.35s ease; }
+    .play-btn-3d:hover .play-btn-thumb svg { transform: scale(1.38) rotate(-4deg); }
+    .play-btn-arrow { transition: transform 0.2s ease, background 0.2s ease; }
+    .play-btn-3d:hover .play-btn-arrow { transform: translateX(3px) scale(1.1); background: rgba(255,255,255,0.4); }
+
+    .room-btn-3d {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px 6px 6px;
+      border-radius: 16px;
+      font-weight: 800;
+      font-size: 11px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #6d28d9;
+      background: linear-gradient(135deg, rgba(124,58,237,0.14), rgba(6,182,212,0.16));
+      border: 1.5px solid rgba(124,58,237,0.38);
+      box-shadow: 0 4px 0 rgba(76,29,149,0.22), inset 0 1px 0 rgba(255,255,255,0.4);
+      transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+    }
+    .dark .room-btn-3d { color: #c4b5fd; border-color: rgba(167,139,250,0.45); box-shadow: 0 4px 0 rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.1); }
+    .room-btn-3d:hover { transform: translateY(-2px); border-color: #22d3ee; box-shadow: 0 6px 0 rgba(0,0,0,0.25), 0 0 22px rgba(34,211,238,0.35); }
+    .room-btn-3d:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0,0,0,0.25); }
+    .room-btn-icon {
+      width: 34px; height: 34px;
+      border-radius: 11px;
+      display: grid; place-items: center;
+      color: #fff;
+      background: linear-gradient(135deg, #7c3aed, #06b6d4);
+      box-shadow: 0 3px 8px rgba(124,58,237,0.45), inset 0 1px 0 rgba(255,255,255,0.45);
+      transition: transform 0.25s ease;
+    }
+    .room-btn-3d:hover .room-btn-icon { transform: rotate(-8deg) scale(1.1); }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-[#070b14] dark:text-slate-100 transition-colors duration-300 min-h-screen">
+
+  <!-- Animated Background Canvas for Landing/Auth -->
+  <canvas id="bgParticles" class="fixed inset-0 w-full h-full pointer-events-none z-0 opacity-70 dark:opacity-90"></canvas>
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 max-w-xs w-full pointer-events-none px-2"></div>
+
+  <!-- ========================================================= -->
+  <!-- VIEW 1: AUTHENTICATION & HERO LANDING SCREEN               -->
+  <!-- ========================================================= -->
+  <section id="authScreen" class="relative z-10 min-h-screen cyber-grid flex flex-col">
+    <!-- Top Bar on Auth Screen -->
+    <header class="w-full max-w-7xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-violet-600 via-indigo-600 to-cyan-500 flex items-center justify-center shadow-lg shadow-violet-500/30">
+          <!-- Custom SVG GameX Logo -->
+          <svg class="w-6 h-6 text-white" viewBox="0 0 32 32" fill="none">
+            <path d="M8 9L14 16L8 23" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M24 9L18 16L24 23" stroke="#67e8f9" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="16" cy="16" r="2.2" fill="white"/>
+          </svg>
+        </div>
+        <span class="font-display font-bold text-2xl tracking-tight">Game<span class="text-transparent bg-clip-text bg-gradient-to-r from-violet-500 to-cyan-400">X</span></span>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button onclick="toggleSound()" class="sound-toggle-btn p-2.5 rounded-xl glass hover:scale-105 transition" title="Toggle Sound FX">
+          <i class="fa-solid fa-volume-high text-violet-500"></i>
+        </button>
+        <button onclick="toggleTheme()" class="theme-toggle-btn p-2.5 rounded-xl glass hover:scale-105 transition" title="Toggle Light/Dark Theme">
+          <i class="fa-solid fa-moon text-indigo-500 dark:text-cyan-400"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Auth Content -->
+    <main class="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-6 lg:py-12 grid lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+      <!-- Hero Pitch (Left) -->
+      <div class="lg:col-span-7 text-center lg:text-left space-y-6 fade-in-up">
+        <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full glass text-xs font-semibold text-violet-600 dark:text-cyan-300 border border-violet-500/20">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          Online Multiplayer • Private Rooms • Voice Chat
+        </div>
+
+        <h1 class="font-display text-4xl sm:text-5xl lg:text-6xl font-bold leading-tight tracking-tight">
+          Play Together.<br />
+          <span class="text-transparent bg-clip-text bg-gradient-to-r from-violet-500 via-indigo-500 to-cyan-400">Anywhere. Anytime.</span>
+        </h1>
+
+        <p class="text-slate-600 dark:text-slate-300 text-base sm:text-lg max-w-xl mx-auto lg:mx-0">
+          Jump into fast-paced single-player challenges or invite friends worldwide into private rooms with real-time voice chat. Zero downloads required.
+        </p>
+
+        <!-- Feature Pills -->
+        <div class="flex flex-wrap justify-center lg:justify-start gap-3 pt-2">
+          <span class="px-3.5 py-2 rounded-xl glass text-xs sm:text-sm font-medium flex items-center gap-2">
+            <i class="fa-solid fa-gamepad text-violet-500"></i> 7 Modular Games
+          </span>
+          <span class="px-3.5 py-2 rounded-xl glass text-xs sm:text-sm font-medium flex items-center gap-2">
+            <i class="fa-solid fa-key text-cyan-500"></i> Unique Room Codes
+          </span>
+          <span class="px-3.5 py-2 rounded-xl glass text-xs sm:text-sm font-medium flex items-center gap-2">
+            <i class="fa-solid fa-microphone text-emerald-500"></i> Live Voice Bar
+          </span>
+          <span class="px-3.5 py-2 rounded-xl glass text-xs sm:text-sm font-medium flex items-center gap-2">
+            <i class="fa-solid fa-mobile-screen text-indigo-500"></i> Cross-Device Ready
+          </span>
+        </div>
+
+        <!-- Subtle floating stats preview -->
+        <div class="hidden sm:flex items-center justify-center lg:justify-start gap-8 pt-4 text-sm">
+          <div>
+            <div class="font-display text-2xl font-bold text-slate-900 dark:text-white">12.4K+</div>
+            <div class="text-slate-500 dark:text-slate-400 text-xs">Active Gamers</div>
+          </div>
+          <div class="w-px h-8 bg-slate-300 dark:bg-slate-700"></div>
+          <div>
+            <div class="font-display text-2xl font-bold text-slate-900 dark:text-white">840</div>
+            <div class="text-slate-500 dark:text-slate-400 text-xs">Live Private Rooms</div>
+          </div>
+          <div class="w-px h-8 bg-slate-300 dark:bg-slate-700"></div>
+          <div>
+            <div class="font-display text-2xl font-bold text-emerald-500">99.9%</div>
+            <div class="text-slate-500 dark:text-slate-400 text-xs">Low-Latency Uptime</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Auth Card (Right) -->
+      <div class="lg:col-span-5 w-full max-w-md mx-auto">
+        <div class="glass rounded-3xl p-6 sm:p-8 shadow-2xl neon-glow fade-in-up">
+          <!-- Mode Tabs (Sign In / Sign Up) -->
+          <div id="authCardMain">
+            <div class="text-center mb-6">
+              <h2 class="font-display text-2xl font-bold">Welcome to GameX</h2>
+              <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">Sign in, create an account, or jump right in.</p>
+            </div>
+
+            <div class="grid grid-cols-2 p-1 rounded-2xl bg-slate-200/80 dark:bg-slate-800/80 mb-6">
+              <button id="tabSignInBtn" onclick="switchAuthTab('signin')" class="py-2.5 rounded-xl text-sm font-semibold transition bg-white dark:bg-slate-900 text-violet-600 dark:text-cyan-400 shadow">
+                Sign In
+              </button>
+              <button id="tabSignUpBtn" onclick="switchAuthTab('signup')" class="py-2.5 rounded-xl text-sm font-semibold transition text-slate-600 dark:text-slate-400">
+                Sign Up
+              </button>
+            </div>
+
+            <!-- Sign In Form -->
+            <form id="signInForm" onsubmit="handleSignIn(event)" class="space-y-4">
+              <div>
+                <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Email Address</label>
+                <div class="relative">
+                  <i class="fa-solid fa-envelope absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                  <input type="email" id="signInEmail" required placeholder="player@gamex.gg"
+                    class="w-full pl-10 pr-4 py-3 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-violet-500 text-sm" />
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Password</label>
+                <div class="relative">
+                  <i class="fa-solid fa-lock absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                  <input type="password" id="signInPassword" required placeholder="••••••••"
+                    class="w-full pl-10 pr-4 py-3 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-violet-500 text-sm" />
+                </div>
+              </div>
+              <button type="submit" class="w-full py-3.5 rounded-xl neon-btn text-white font-semibold text-sm flex items-center justify-center gap-2">
+                <i class="fa-solid fa-right-to-bracket"></i> Sign In to Dashboard
+              </button>
+              <p class="text-[11px] text-center text-slate-500 dark:text-slate-400">
+                Demo account: <span class="font-mono text-violet-500 dark:text-cyan-400">pro@gamex.gg</span> / <span class="font-mono">gamex123</span>
+              </p>
+            </form>
+
+            <!-- Sign Up Form -->
+            <form id="signUpForm" onsubmit="handleSignUp(event)" class="space-y-4 hidden">
+              <div>
+                <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Email Address</label>
+                <div class="relative">
+                  <i class="fa-solid fa-envelope absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                  <input type="email" id="signUpEmail" required placeholder="you@gamex.gg"
+                    class="w-full pl-10 pr-4 py-3 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-violet-500 text-sm" />
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Create Password</label>
+                <div class="relative">
+                  <i class="fa-solid fa-lock absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                  <input type="password" id="signUpPassword" required minlength="6" placeholder="Min. 6 characters"
+                    class="w-full pl-10 pr-4 py-3 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-violet-500 text-sm" />
+                </div>
+              </div>
+              <button type="submit" class="w-full py-3.5 rounded-xl neon-btn text-white font-semibold text-sm flex items-center justify-center gap-2">
+                <i class="fa-solid fa-user-plus"></i> Create Account & Continue
+              </button>
+            </form>
+
+            <!-- Divider -->
+            <div class="relative my-6">
+              <div class="absolute inset-0 flex items-center">
+                <div class="w-full border-t border-slate-300 dark:border-slate-700"></div>
+              </div>
+              <div class="relative flex justify-center text-xs uppercase">
+                <span class="px-3 bg-slate-100 dark:bg-slate-900 text-slate-500 rounded-full">or jump right in</span>
+              </div>
+            </div>
+
+            <!-- Continue with Google (Supabase OAuth) -->
+            <button type="button" id="googleSignInBtn" onclick="signInWithGoogle()" class="w-full py-3.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 font-semibold text-sm transition flex items-center justify-center gap-3 mb-3 shadow-sm hover:shadow-md">
+              <svg class="w-5 h-5" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">
+                <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+                <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+                <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+                <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+              </svg>
+              Continue with Google
+            </button>
+
+            <!-- Prominent Continue as Guest Button -->
+            <button onclick="continueAsGuest()" class="w-full py-3.5 rounded-xl border-2 border-cyan-500/50 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 font-semibold text-sm transition flex items-center justify-center gap-2">
+              <i class="fa-solid fa-user-secret text-base"></i> Continue as Guest
+            </button>
+            <p class="text-[11px] text-center text-slate-500 dark:text-slate-400 mt-2">
+              Temporary session • Play games & join guest-friendly rooms instantly
+            </p>
+          </div>
+
+          <!-- Profile Setup Screen (shown right after Sign Up) -->
+          <div id="profileSetupCard" class="hidden space-y-5">
+            <div class="text-center">
+              <span class="inline-block px-3 py-1 rounded-full bg-violet-500/15 text-violet-600 dark:text-violet-300 text-xs font-semibold mb-2">Step 2 of 2</span>
+              <h2 class="font-display text-2xl font-bold">Set Up Your Gamer Profile</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Customize how friends see you on GameX.</p>
+            </div>
+
+            <!-- Live Avatar Preview -->
+            <div class="flex flex-col items-center gap-3">
+              <div class="relative">
+                <img id="setupAvatarPreview" src="" alt="Avatar Preview"
+                  class="w-24 h-24 rounded-2xl object-cover border-4 border-violet-500/60 shadow-lg bg-slate-800" />
+                <label class="absolute -bottom-2 -right-2 w-9 h-9 rounded-xl bg-violet-600 hover:bg-violet-500 text-white flex items-center justify-center cursor-pointer shadow-lg transition" title="Upload Photo">
+                  <i class="fa-solid fa-camera text-sm"></i>
+                  <input type="file" accept="image/*" class="hidden" onchange="handleAvatarUpload(event, 'setupAvatarPreview')" />
+                </label>
+              </div>
+              <div id="setupAvatarPresets" class="flex flex-wrap justify-center gap-2"></div>
+            </div>
+
+            <form onsubmit="completeProfileSetup(event)" class="space-y-4">
+              <div>
+                <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Gamer Username</label>
+                <div class="relative">
+                  <i class="fa-solid fa-at absolute left-3.5 top-1/2 -translate-y-1/2 text-violet-500"></i>
+                  <input type="text" id="setupUsername" required minlength="3" maxlength="20" placeholder="e.g. CyberNinja_99"
+                    class="w-full pl-10 pr-4 py-3 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-violet-500 font-semibold text-sm" />
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Date of Birth</label>
+                <input type="date" id="setupDob" required
+                  class="w-full px-4 py-3 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-violet-500 text-sm" />
+              </div>
+
+              <button type="submit" class="w-full py-3.5 rounded-xl neon-btn text-white font-semibold text-sm flex items-center justify-center gap-2">
+                <i class="fa-solid fa-check-circle"></i> Done / Save Profile
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </main>
+  </section>
+
+  <!-- ========================================================= -->
+  <!-- VIEW 2: MAIN GAMEX DASHBOARD                              -->
+  <!-- ========================================================= -->
+  <div id="dashboardApp" class="hidden min-h-screen relative z-10 flex flex-col lg:flex-row">
+    <!-- Desktop Sidebar -->
+    <aside class="hidden lg:flex flex-col w-64 shrink-0 glass border-r border-slate-200/80 dark:border-slate-800/80 h-screen sticky top-0 p-4">
+      <div class="flex items-center gap-2.5 px-2 mb-8">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-violet-600 via-indigo-600 to-cyan-500 flex items-center justify-center shadow-lg">
+          <svg class="w-6 h-6 text-white" viewBox="0 0 32 32" fill="none">
+            <path d="M8 9L14 16L8 23" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M24 9L18 16L24 23" stroke="#67e8f9" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="16" cy="16" r="2.2" fill="white"/>
+          </svg>
+        </div>
+        <span class="font-display font-bold text-2xl tracking-tight">Game<span class="text-transparent bg-clip-text bg-gradient-to-r from-violet-500 to-cyan-400">X</span></span>
+      </div>
+
+      <nav class="flex-1 space-y-1.5">
+        <button onclick="navigateTo('home')" data-nav="home" class="nav-item w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition">
+          <i class="fa-solid fa-house w-5 text-center"></i> Home / Lobby
+        </button>
+        <button onclick="navigateTo('games')" data-nav="games" class="nav-item w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition">
+          <i class="fa-solid fa-gamepad w-5 text-center"></i> Games Library
+        </button>
+        <button onclick="navigateTo('rooms')" data-nav="rooms" class="nav-item w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition">
+          <i class="fa-solid fa-door-open w-5 text-center"></i> Private Rooms
+        </button>
+        <button onclick="navigateTo('friends')" data-nav="friends" class="nav-item w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition">
+          <i class="fa-solid fa-user-group w-5 text-center"></i> Friends
+          <span id="sidebarFriendBadge" class="ml-auto hidden px-2 py-0.5 text-[10px] rounded-full bg-violet-600 text-white">2</span>
+        </button>
+        <button onclick="navigateTo('profile')" data-nav="profile" class="nav-item w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition">
+          <i class="fa-solid fa-user-gear w-5 text-center"></i> Profile & Settings
+        </button>
+      </nav>
+
+      <!-- Sidebar User Footer -->
+      <div class="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
+        <div class="flex items-center gap-3 p-2.5 rounded-2xl bg-slate-100/80 dark:bg-slate-800/60">
+          <img id="sidebarAvatar" src="" alt="User" class="w-10 h-10 rounded-xl object-cover border-2 border-violet-500/60" />
+          <div class="min-w-0 flex-1">
+            <div id="sidebarUsername" class="text-sm font-bold truncate">Player</div>
+            <div id="sidebarStatus" class="text-[11px] text-emerald-500 font-medium flex items-center gap-1">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Online
+            </div>
+          </div>
+        </div>
+        <button onclick="signOut()" class="w-full py-2.5 rounded-xl text-xs font-semibold text-rose-500 hover:bg-rose-500/10 transition flex items-center justify-center gap-2">
+          <i class="fa-solid fa-right-from-bracket"></i> Sign Out
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Content Column -->
+    <div class="flex-1 flex flex-col min-w-0 pb-24 lg:pb-24">
+      <!-- Top Header -->
+      <header class="sticky top-0 z-30 glass border-b border-slate-200/70 dark:border-slate-800/70 px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <!-- Mobile Logo -->
+          <div class="lg:hidden w-9 h-9 rounded-xl bg-gradient-to-br from-violet-600 to-cyan-500 flex items-center justify-center">
+            <svg class="w-5 h-5 text-white" viewBox="0 0 32 32" fill="none">
+              <path d="M8 9L14 16L8 23" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M24 9L18 16L24 23" stroke="#67e8f9" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <h1 id="pageTitle" class="font-display font-bold text-lg sm:text-xl">Home / Lobby</h1>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button onclick="toggleVoiceBar()" class="px-3 py-2 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-xs font-semibold flex items-center gap-2 hover:bg-emerald-500/25 transition">
+            <i class="fa-solid fa-headset"></i>
+            <span class="hidden sm:inline">Voice Chat</span>
+          </button>
+          <button onclick="toggleSound()" class="sound-toggle-btn p-2.5 rounded-xl bg-slate-200/70 dark:bg-slate-800/80 hover:scale-105 transition" title="Toggle Sound">
+            <i class="fa-solid fa-volume-high text-violet-500 text-sm"></i>
+          </button>
+          <button onclick="toggleTheme()" class="theme-toggle-btn p-2.5 rounded-xl bg-slate-200/70 dark:bg-slate-800/80 hover:scale-105 transition" title="Toggle Theme">
+            <i class="fa-solid fa-moon text-indigo-500 dark:text-cyan-400 text-sm"></i>
+          </button>
+        </div>
+      </header>
+
+      <!-- Guest Mode Banner (Shown only in Guest Mode) -->
+      <div id="guestBanner" class="hidden mx-4 sm:mx-6 mt-4 p-3.5 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3 text-xs sm:text-sm text-amber-800 dark:text-amber-200">
+          <i class="fa-solid fa-triangle-exclamation text-amber-500 text-base"></i>
+          <span><strong>Guest Mode Active:</strong> Temporary session. Friends list, permanent stats, and achievements are locked.</span>
+        </div>
+        <button onclick="upgradeGuestToAccount()" class="px-4 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition">
+          Create Free Account
+        </button>
+      </div>
+
+      <!-- Dynamic Pages Container -->
+      <main class="flex-1 w-full max-w-6xl mx-auto p-4 sm:p-6 space-y-6">
+
+        <!-- PAGE: HOME / LOBBY -->
+        <section id="page-home" class="app-page space-y-6 fade-in-up">
+          <!-- Featured Hero Card -->
+          <div class="relative overflow-hidden rounded-3xl p-6 sm:p-8 bg-gradient-to-br from-violet-700 via-indigo-700 to-cyan-700 text-white shadow-xl">
+            <div class="absolute -right-12 -top-12 w-56 h-56 rounded-full bg-cyan-400/20 blur-3xl"></div>
+            <div class="absolute -left-10 -bottom-10 w-56 h-56 rounded-full bg-violet-400/30 blur-3xl"></div>
+            <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+              <div class="space-y-3 max-w-xl">
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 text-xs font-semibold backdrop-blur">
+                  <i class="fa-solid fa-fire text-amber-300"></i> Featured Tonight
+                </span>
+                <h2 class="font-display text-3xl sm:text-4xl font-bold">Welcome back, <span id="homeWelcomeName">Gamer</span>!</h2>
+                <p class="text-white/80 text-sm sm:text-base">Start a solo high-score run or spin up a private room with a 6-character code to play with friends anywhere.</p>
+                <div class="flex flex-wrap gap-3 pt-2">
+                  <button onclick="launchGame('ludo')" class="px-5 py-2.5 rounded-xl bg-white text-violet-700 font-bold text-sm hover:scale-105 transition shadow-lg">
+                    <i class="fa-solid fa-play mr-1.5"></i> Quick Play Ludo
+                  </button>
+                  <button onclick="navigateTo('rooms')" class="px-5 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur font-semibold text-sm transition">
+                    <i class="fa-solid fa-plus mr-1.5"></i> Create Private Room
+                  </button>
+                </div>
+              </div>
+              <div class="hidden md:flex items-center justify-center w-36 h-36 rounded-3xl bg-white/10 backdrop-blur border border-white/20 animate-float">
+                <i class="fa-solid fa-gamepad text-6xl text-cyan-200"></i>
+              </div>
+            </div>
+          </div>
+
+          <!-- Quick Launch Games Row -->
+          <div class="space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="font-display font-bold text-lg">Jump Into a Game</h3>
+              <button onclick="navigateTo('games')" class="text-xs font-semibold text-violet-500 dark:text-cyan-400 hover:underline">View All <i class="fa-solid fa-arrow-right ml-1"></i></button>
+            </div>
+            <div id="homeGamesGrid" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"></div>
+          </div>
+
+          <!-- Bottom Grid: Active Rooms & Online Friends -->
+          <div class="grid lg:grid-cols-12 gap-6">
+            <div class="lg:col-span-7 glass rounded-3xl p-5 space-y-4">
+              <div class="flex items-center justify-between">
+                <h3 class="font-display font-bold text-base flex items-center gap-2">
+                  <i class="fa-solid fa-door-open text-cyan-500"></i> Active Rooms
+                </h3>
+                <button onclick="navigateTo('rooms')" class="text-xs font-semibold text-cyan-600 dark:text-cyan-400 hover:underline">Manage Rooms</button>
+              </div>
+              <div id="homeRoomsList" class="space-y-2.5"></div>
+            </div>
+
+            <div class="lg:col-span-5 glass rounded-3xl p-5 space-y-4">
+              <div class="flex items-center justify-between">
+                <h3 class="font-display font-bold text-base flex items-center gap-2">
+                  <i class="fa-solid fa-user-group text-violet-500"></i> Online Friends
+                </h3>
+                <button onclick="navigateTo('friends')" class="text-xs font-semibold text-violet-600 dark:text-violet-400 hover:underline">Open Friends</button>
+              </div>
+              <div id="homeFriendsList" class="space-y-2.5"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- PAGE: GAMES LIBRARY -->
+        <section id="page-games" class="app-page hidden space-y-6 fade-in-up">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h2 class="font-display text-2xl font-bold">Games Library</h2>
+              <p class="text-sm text-slate-500 dark:text-slate-400">7 separate game modules ready to launch or host in a private room.</p>
+            </div>
+            <div class="flex flex-wrap gap-1.5 p-1 rounded-2xl glass">
+              <button onclick="filterGames('all')" data-filter="all" class="game-filter-btn px-3.5 py-2 rounded-xl text-xs font-semibold bg-violet-600 text-white transition">All</button>
+              <button onclick="filterGames('board')" data-filter="board" class="game-filter-btn px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 transition">Board</button>
+              <button onclick="filterGames('racing')" data-filter="racing" class="game-filter-btn px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 transition">Racing</button>
+              <button onclick="filterGames('strategy')" data-filter="strategy" class="game-filter-btn px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 transition">Strategy</button>
+              <button onclick="filterGames('puzzle')" data-filter="puzzle" class="game-filter-btn px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 transition">Puzzle</button>
+              <button onclick="filterGames('sports')" data-filter="sports" class="game-filter-btn px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 transition">Sports</button>
+            </div>
+          </div>
+          <div id="libraryGamesGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+        </section>
+
+        <!-- PAGE: PRIVATE ROOMS -->
+        <section id="page-rooms" class="app-page hidden space-y-6 fade-in-up">
+          <div class="grid lg:grid-cols-12 gap-6">
+            <!-- Create Room Card -->
+            <div class="lg:col-span-5 glass rounded-3xl p-6 space-y-4">
+              <h2 class="font-display text-xl font-bold flex items-center gap-2">
+                <i class="fa-solid fa-plus-circle text-violet-500"></i> Create Private Room
+              </h2>
+              <div class="space-y-3">
+                <div>
+                  <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Room Name</label>
+                  <input id="newRoomName" type="text" placeholder="Friday Night Squad"
+                    class="w-full px-4 py-2.5 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 text-sm focus:ring-2 focus:ring-violet-500 outline-none" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Select Game</label>
+                  <select id="newRoomGame"
+                    class="w-full px-4 py-2.5 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 text-sm focus:ring-2 focus:ring-violet-500 outline-none">
+                    <option value="ludo">Ludo</option>
+                    <option value="carrom">Carrom</option>
+                    <option value="tic-tac-toe">Tic Tac Toe</option>
+                    <option value="drift-challenge">Drift Challenge</option>
+                    <option value="bike-racing">Bike Racing</option>
+                    <option value="big-memory-match">Big Memory Match</option>
+                    <option value="cricket">Cricket</option>
+                  </select>
+                </div>
+                <label class="flex items-center justify-between p-3 rounded-xl bg-slate-100/80 dark:bg-slate-800/60 cursor-pointer">
+                  <span class="text-sm font-medium">Allow Guests to Join</span>
+                  <input id="newRoomAllowGuests" type="checkbox" checked class="w-5 h-5 accent-violet-600 rounded" />
+                </label>
+                <button onclick="createPrivateRoom()" class="w-full py-3 rounded-xl neon-btn text-white font-semibold text-sm">
+                  <i class="fa-solid fa-wand-magic-sparkles mr-1.5"></i> Generate Room Code
+                </button>
+              </div>
+
+              <div class="border-t border-slate-200 dark:border-slate-700 pt-4 space-y-3">
+                <h3 class="font-display font-bold text-sm">Join by Room Code</h3>
+                <div class="flex gap-2">
+                  <input id="joinRoomCodeInput" type="text" placeholder="GMX-7A9" maxlength="7"
+                    class="flex-1 uppercase font-mono px-4 py-2.5 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 text-sm focus:ring-2 focus:ring-cyan-500 outline-none" />
+                  <button onclick="joinRoomByCode()" class="px-5 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-semibold text-sm transition">
+                    Join
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Live Room Lobby View -->
+            <div class="lg:col-span-7 glass rounded-3xl p-6 flex flex-col">
+              <div id="noActiveRoomState" class="flex-1 flex flex-col items-center justify-center text-center py-12 text-slate-500 dark:text-slate-400">
+                <i class="fa-solid fa-door-closed text-5xl mb-3 opacity-40"></i>
+                <h3 class="font-display font-bold text-lg text-slate-700 dark:text-slate-200">No Active Room</h3>
+                <p class="text-sm max-w-xs mt-1">Create a new private room or enter a 6-character code to join your friends.</p>
+              </div>
+
+              <div id="activeRoomLobby" class="hidden flex-1 flex flex-col space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-700">
+                  <div>
+                    <div class="flex items-center gap-2">
+                      <h3 id="lobbyRoomName" class="font-display font-bold text-xl">Squad Room</h3>
+                      <span id="lobbyGuestBadge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-500">Guests Allowed</span>
+                    </div>
+                    <p id="lobbyRoomGame" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Game: OX / Tic-Tac-Toe</p>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <button onclick="copyRoomCode()" class="px-3.5 py-2 rounded-xl bg-violet-500/15 text-violet-600 dark:text-violet-300 font-mono font-bold text-sm hover:bg-violet-500/25 transition flex items-center gap-2">
+                      <span id="lobbyRoomCode">GMX-000</span>
+                      <i class="fa-regular fa-copy"></i>
+                    </button>
+                    <button onclick="leaveRoom()" class="p-2 rounded-xl bg-rose-500/15 text-rose-500 hover:bg-rose-500/25 transition" title="Leave Room">
+                      <i class="fa-solid fa-arrow-right-from-bracket"></i>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Player Slots -->
+                <div>
+                  <div class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">Players in Lobby</div>
+                  <div id="lobbyPlayersGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5"></div>
+                </div>
+
+                <!-- Launch Button -->
+                <button onclick="launchRoomGame()" class="w-full py-3 rounded-xl neon-btn text-white font-bold text-sm">
+                  <i class="fa-solid fa-rocket mr-1.5"></i> Launch Match for Room
+                </button>
+
+                <!-- Room Chat -->
+                <div class="flex-1 flex flex-col min-h-[180px] rounded-2xl bg-slate-100/80 dark:bg-slate-900/70 p-3">
+                  <div class="text-xs font-semibold text-slate-500 mb-2 flex items-center gap-1.5">
+                    <i class="fa-solid fa-comments text-cyan-500"></i> Room Chat
+                  </div>
+                  <div id="roomChatMessages" class="flex-1 overflow-y-auto space-y-2 max-h-40 pr-1 text-xs"></div>
+                  <form onsubmit="sendRoomChat(event)" class="flex gap-2 mt-2 pt-2 border-t border-slate-200 dark:border-slate-700">
+                    <input id="roomChatInput" type="text" placeholder="Say something..."
+                      class="flex-1 px-3 py-2 rounded-xl bg-white dark:bg-slate-800 text-xs outline-none focus:ring-2 focus:ring-violet-500" />
+                    <button type="submit" class="px-3.5 py-2 rounded-xl bg-violet-600 text-white text-xs font-semibold">Send</button>
+                  </form>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- PAGE: FRIENDS & REQUESTS -->
+        <section id="page-friends" class="app-page hidden space-y-6 fade-in-up">
+          <!-- Locked Overlay for Guest Mode -->
+          <div id="friendsGuestLock" class="hidden glass rounded-3xl p-10 text-center space-y-4">
+            <div class="w-16 h-16 mx-auto rounded-2xl bg-amber-500/15 text-amber-500 flex items-center justify-center text-3xl">
+              <i class="fa-solid fa-lock"></i>
+            </div>
+            <h2 class="font-display text-2xl font-bold">Friends List is Locked in Guest Mode</h2>
+            <p class="text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+              Guest accounts are temporary and cannot save permanent friends or friend requests. Create a free GameX account to build your squad!
+            </p>
+            <button onclick="upgradeGuestToAccount()" class="px-6 py-3 rounded-xl neon-btn text-white font-semibold text-sm">
+              Sign Up to Unlock Friends
+            </button>
+          </div>
+
+          <div id="friendsContent" class="grid lg:grid-cols-12 gap-6">
+            <div class="lg:col-span-5 space-y-6">
+              <!-- Add Friend -->
+              <div class="glass rounded-3xl p-5 space-y-3">
+                <h3 class="font-display font-bold text-base">Add Friend by Username</h3>
+                <form onsubmit="sendFriendRequest(event)" class="flex gap-2">
+                  <input id="addFriendInput" type="text" placeholder="e.g. PixelQueen"
+                    class="flex-1 px-4 py-2.5 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 text-sm outline-none focus:ring-2 focus:ring-violet-500" />
+                  <button type="submit" class="px-4 py-2.5 rounded-xl neon-btn text-white text-sm font-semibold">Add</button>
+                </form>
+              </div>
+
+              <!-- Pending Requests -->
+              <div class="glass rounded-3xl p-5 space-y-3">
+                <h3 class="font-display font-bold text-base flex items-center justify-between">
+                  <span>Pending Requests</span>
+                  <span id="pendingCountBadge" class="px-2 py-0.5 text-xs rounded-full bg-violet-500/20 text-violet-500">0</span>
+                </h3>
+                <div id="friendRequestsList" class="space-y-2.5"></div>
+              </div>
+            </div>
+
+            <!-- Friends List -->
+            <div class="lg:col-span-7 glass rounded-3xl p-5 space-y-4">
+              <h3 class="font-display font-bold text-base">Your Squad</h3>
+              <div id="friendsListContainer" class="space-y-2.5"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- PAGE: PROFILE & SETTINGS -->
+        <section id="page-profile" class="app-page hidden space-y-6 fade-in-up">
+          <div class="grid lg:grid-cols-12 gap-6">
+            <!-- Profile Card -->
+            <div class="lg:col-span-6 glass rounded-3xl p-6 space-y-5">
+              <div class="flex items-center gap-4">
+                <div class="relative">
+                  <img id="profilePageAvatar" src="" alt="Avatar" class="w-20 h-20 rounded-2xl object-cover border-4 border-violet-500/60 shadow" />
+                  <label id="profileUploadBtn" class="absolute -bottom-2 -right-2 w-8 h-8 rounded-xl bg-violet-600 text-white flex items-center justify-center cursor-pointer shadow">
+                    <i class="fa-solid fa-camera text-xs"></i>
+                    <input type="file" accept="image/*" class="hidden" onchange="handleAvatarUpload(event, 'profilePageAvatar', true)" />
+                  </label>
+                </div>
+                <div>
+                  <h2 id="profilePageUsername" class="font-display text-2xl font-bold">Player</h2>
+                  <p id="profilePageEmail" class="text-xs text-slate-500 dark:text-slate-400">guest@session</p>
+                  <span id="profilePageRoleBadge" class="inline-block mt-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-violet-500/20 text-violet-500">Verified Member</span>
+                </div>
+              </div>
+
+              <form id="profileEditForm" onsubmit="saveProfileEdits(event)" class="space-y-4">
+                <div>
+                  <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">Username</label>
+                  <input id="editUsername" type="text" class="w-full px-4 py-2.5 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 text-sm outline-none focus:ring-2 focus:ring-violet-500" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">Date of Birth</label>
+                  <input id="editDob" type="date" class="w-full px-4 py-2.5 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 text-sm outline-none focus:ring-2 focus:ring-violet-500" />
+                </div>
+                <button type="submit" id="saveProfileBtn" class="w-full py-3 rounded-xl neon-btn text-white font-semibold text-sm">Save Changes</button>
+              </form>
+
+              <div class="pt-4 border-t border-slate-200 dark:border-slate-700 space-y-3">
+                <div class="flex items-center justify-between">
+                  <span class="text-sm font-medium">Dark Mode</span>
+                  <button onclick="toggleTheme()" class="px-4 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-xs font-semibold">Toggle Theme</button>
+                </div>
+                <div class="flex items-center justify-between">
+                  <span class="text-sm font-medium">Sound Effects</span>
+                  <button onclick="toggleSound()" class="px-4 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-xs font-semibold">Toggle Sound</button>
+                </div>
+                <button onclick="signOut()" class="w-full py-2.5 rounded-xl bg-rose-500/15 text-rose-500 font-semibold text-sm hover:bg-rose-500/25 transition">
+                  Sign Out
+                </button>
+              </div>
+            </div>
+
+            <!-- Stats & Achievements -->
+            <div class="lg:col-span-6 space-y-6">
+              <div class="glass rounded-3xl p-6 space-y-4">
+                <div class="flex items-center justify-between">
+                  <h3 class="font-display font-bold text-lg">Game Statistics</h3>
+                  <span id="statsGuestTag" class="hidden px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-500">Temporary</span>
+                </div>
+                <div id="statsGrid" class="grid grid-cols-2 gap-3"></div>
+              </div>
+
+              <div class="glass rounded-3xl p-6 space-y-4">
+                <div class="flex items-center justify-between">
+                  <h3 class="font-display font-bold text-lg">Achievements</h3>
+                  <span id="achGuestTag" class="hidden px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-500">Locked for Guests</span>
+                </div>
+                <div id="achievementsGrid" class="grid grid-cols-2 gap-3"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+
+    <!-- Mobile Bottom Navigation -->
+    <nav class="lg:hidden fixed bottom-0 left-0 right-0 z-40 glass border-t border-slate-200/80 dark:border-slate-800/80 px-2 py-2 flex items-center justify-around">
+      <button onclick="navigateTo('home')" data-nav="home" class="nav-item flex flex-col items-center gap-1 px-3 py-1.5 rounded-xl text-[10px] font-semibold">
+        <i class="fa-solid fa-house text-base"></i><span>Home</span>
+      </button>
+      <button onclick="navigateTo('games')" data-nav="games" class="nav-item flex flex-col items-center gap-1 px-3 py-1.5 rounded-xl text-[10px] font-semibold">
+        <i class="fa-solid fa-gamepad text-base"></i><span>Games</span>
+      </button>
+      <button onclick="navigateTo('rooms')" data-nav="rooms" class="nav-item flex flex-col items-center gap-1 px-3 py-1.5 rounded-xl text-[10px] font-semibold">
+        <i class="fa-solid fa-door-open text-base"></i><span>Rooms</span>
+      </button>
+      <button onclick="navigateTo('friends')" data-nav="friends" class="nav-item flex flex-col items-center gap-1 px-3 py-1.5 rounded-xl text-[10px] font-semibold">
+        <i class="fa-solid fa-user-group text-base"></i><span>Friends</span>
+      </button>
+      <button onclick="navigateTo('profile')" data-nav="profile" class="nav-item flex flex-col items-center gap-1 px-3 py-1.5 rounded-xl text-[10px] font-semibold">
+        <i class="fa-solid fa-user text-base"></i><span>Profile</span>
+      </button>
+    </nav>
+
+    <!-- Persistent Floating Real-Time Voice Chat Widget -->
+    <div id="voiceChatWidget" class="hidden fixed bottom-20 lg:bottom-4 right-4 z-50 w-72 sm:w-80 glass rounded-2xl shadow-2xl border border-emerald-500/30 p-3.5 space-y-3 fade-in-up">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 speaking-ring"></span>
+          <span class="font-display font-bold text-sm">Voice Channel</span>
+          <span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-500 font-semibold">WebRTC Sim</span>
+        </div>
+        <button onclick="toggleVoiceBar()" class="text-slate-400 hover:text-white text-xs p-1">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <!-- Participants -->
+      <div id="voiceParticipants" class="flex items-center gap-2 overflow-x-auto pb-1"></div>
+
+      <!-- Controls -->
+      <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/50 dark:border-slate-700/50">
+        <button id="micToggleBtn" onclick="toggleMic()" class="flex-1 py-2 rounded-xl bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-bold flex items-center justify-center gap-1.5 transition">
+          <i class="fa-solid fa-microphone"></i> <span>Unmuted</span>
+        </button>
+        <button id="deafenToggleBtn" onclick="toggleDeafen()" class="flex-1 py-2 rounded-xl bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold flex items-center justify-center gap-1.5 transition">
+          <i class="fa-solid fa-headphones"></i> <span>Audio On</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* =====================================================================
+     * SUPABASE CLIENT ARCHITECTURE (PLACEHOLDER WITH LOCALSTORAGE FALLBACK)
+     * ---------------------------------------------------------------------
+     * Recommended SQL Schema:
+     *   profiles (id uuid PK, email text, username text unique, avatar_url text, dob date, created_at timestamp)
+     *   rooms (id uuid PK, code text unique, name text, game_id text, allow_guests bool, host_id uuid, created_at timestamp)
+     *   friends (id uuid PK, user_id uuid, friend_username text, status text, created_at timestamp)
+     *   game_stats (id uuid PK, user_id uuid, game_id text, wins int, high_score int, plays int)
+     * ===================================================================== */
+    const SUPABASE_CONFIG = {
+      url: "https://kzojsfcfxcoramooaqrp.supabase.co",
+      anonKey: "sb_publishable_dJi129jroOXLguznI5WjBw_BocbmrqS",
+      enabled: false // Flip to true once live Supabase credentials are configured
+    };
+
+    /* ---------------------- SUPABASE CLIENT + GOOGLE SIGN-IN ---------------------- */
+    const sb = (window.supabase && SUPABASE_CONFIG.url && SUPABASE_CONFIG.anonKey)
+      ? window.supabase.createClient(SUPABASE_CONFIG.url, SUPABASE_CONFIG.anonKey, {
+          auth: { autoRefreshToken: true, persistSession: true, detectSessionInUrl: true }
+        })
+      : null;
+
+    async function signInWithGoogle() {
+      SoundFX.click();
+      if (!sb) {
+        showToast('Supabase could not load. Check your internet connection.', 'error');
+        return;
+      }
+      try {
+        showToast('Redirecting to Google...', 'info');
+        const { error } = await sb.auth.signInWithOAuth({
+          provider: 'google',
+          options: { redirectTo: window.location.origin + window.location.pathname }
+        });
+        if (error) throw error;
+      } catch (err) {
+        showToast(err.message || 'Google sign-in failed.', 'error');
+      }
+    }
+
+    function applyGoogleSession(session) {
+      const user = session && session.user;
+      if (!user || !user.email) return;
+      const meta = user.user_metadata || {};
+      const email = user.email.toLowerCase();
+      let record = db.users.find(u => u.email.toLowerCase() === email);
+      if (!record) {
+        const baseName = (meta.full_name || meta.name || email.split('@')[0] || 'Gamer').replace(/[^\w ]/g, '').trim().slice(0, 20);
+        record = {
+          email,
+          password: null,
+          provider: 'google',
+          username: baseName.length >= 3 ? baseName : `Gamer_${Math.floor(1000 + Math.random() * 9000)}`,
+          avatar: meta.avatar_url || meta.picture || AVATAR_PRESETS[0],
+          dob: '',
+          stats: { plays: 0, wins: 0, highScore: 0 }
+        };
+        db.users.push(record);
+        saveStorage('gamex_db', db);
+      }
+      currentUser = { ...record, isGuest: false };
+      saveStorage('gamex_session', currentUser);
+      SoundFX.win();
+      showToast(`Welcome, ${currentUser.username}!`, 'success');
+      enterDashboard();
+    }
+
+    /* ---------------------- SOUND EFFECTS (WEB AUDIO API) ---------------------- */
+    const SoundFX = {
+      enabled: true,
+      ctx: null,
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+      },
+      play(freq = 440, type = 'sine', duration = 0.08, vol = 0.06) {
+        if (!this.enabled) return;
+        try {
+          this.init();
+          if (this.ctx.state === 'suspended') this.ctx.resume();
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+          gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.0001, this.ctx.currentTime + duration);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start();
+          osc.stop(this.ctx.currentTime + duration);
+        } catch (e) {}
+      },
+      click() { this.play(520, 'triangle', 0.05, 0.05); },
+      win() {
+        this.play(523, 'sine', 0.12, 0.08);
+        setTimeout(() => this.play(659, 'sine', 0.12, 0.08), 100);
+        setTimeout(() => this.play(784, 'sine', 0.22, 0.09), 200);
+      },
+      lose() {
+        this.play(320, 'sawtooth', 0.15, 0.05);
+        setTimeout(() => this.play(220, 'sawtooth', 0.25, 0.05), 140);
+      },
+      pop() { this.play(680, 'sine', 0.06, 0.06); }
+    };
+
+    /* ---------------------- DATA & AVATAR PRESETS ---------------------- */
+    const AVATAR_PRESETS = [
+      'https://api.dicebear.com/9.x/bottts-neutral/svg?seed=Cyber1&backgroundColor=7c3aed',
+      'https://api.dicebear.com/9.x/bottts-neutral/svg?seed=Neon2&backgroundColor=06b6d4',
+      'https://api.dicebear.com/9.x/bottts-neutral/svg?seed=Viper3&backgroundColor=4f46e5',
+      'https://api.dicebear.com/9.x/bottts-neutral/svg?seed=Nova4&backgroundColor=ec4899',
+      'https://api.dicebear.com/9.x/bottts-neutral/svg?seed=Apex5&backgroundColor=10b981',
+      'https://api.dicebear.com/9.x/bottts-neutral/svg?seed=Zero6&backgroundColor=f59e0b'
+    ];
+
+    const GAMES_CATALOG = [
+      {
+        id: 'ludo',
+        file: 'ludo.html',
+        title: 'Ludo',
+        category: 'board',
+        modeLabel: 'Solo / Online / Room',
+        tag: 'Classic Board',
+        guestAllowed: true,
+        desc: 'Roll the dice, race your four tokens home, and outsmart friends in the timeless board game.',
+        gradient: 'from-violet-600 via-indigo-600 to-purple-800',
+        glowClass: 'hover:shadow-[0_18px_40px_-10px_rgba(124,58,237,0.55)] hover:border-violet-400/70',
+        btnGradient: 'bg-violet-600 hover:bg-violet-500 shadow-violet-500/40',
+        svg: `
+          <svg viewBox="0 0 180 120" class="w-full h-full drop-shadow-2xl" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="ludoBg" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#ffffff" stop-opacity="0.22"/>
+                <stop offset="100%" stop-color="#000000" stop-opacity="0.15"/>
+              </linearGradient>
+              <filter id="ludoGlow"><feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#1e1b4b" flood-opacity="0.55"/></filter>
+            </defs>
+            <!-- Stylized Isometric Board -->
+            <g transform="translate(36, 12) rotate(-6 54 48)" filter="url(#ludoGlow)">
+              <rect x="0" y="0" width="96" height="96" rx="14" fill="#f8fafc" stroke="#e2e8f0" stroke-width="2.5"/>
+              <rect x="6" y="6" width="34" height="34" rx="7" fill="#ef4444"/>
+              <rect x="56" y="6" width="34" height="34" rx="7" fill="#22c55e"/>
+              <rect x="6" y="56" width="34" height="34" rx="7" fill="#eab308"/>
+              <rect x="56" y="56" width="34" height="34" rx="7" fill="#3b82f6"/>
+              <!-- Center Home Star -->
+              <polygon points="48,48 40,40 56,40" fill="#22c55e"/>
+              <polygon points="48,48 56,40 56,56" fill="#3b82f6"/>
+              <polygon points="48,48 56,56 40,56" fill="#eab308"/>
+              <polygon points="48,48 40,56 40,40" fill="#ef4444"/>
+              <!-- Tokens -->
+              <circle cx="23" cy="23" r="6" fill="#fff" stroke="#b91c1c" stroke-width="2"/>
+              <circle cx="73" cy="23" r="6" fill="#fff" stroke="#15803d" stroke-width="2"/>
+              <circle cx="23" cy="73" r="6" fill="#fff" stroke="#a16207" stroke-width="2"/>
+              <circle cx="73" cy="73" r="6" fill="#fff" stroke="#1d4ed8" stroke-width="2"/>
+            </g>
+            <!-- Floating 3D Dice -->
+            <g transform="translate(116, 48) rotate(14)" filter="url(#ludoGlow)">
+              <rect x="0" y="0" width="38" height="38" rx="9" fill="#ffffff" stroke="#c4b5fd" stroke-width="2"/>
+              <circle cx="11" cy="11" r="3.4" fill="#7c3aed"/>
+              <circle cx="27" cy="11" r="3.4" fill="#7c3aed"/>
+              <circle cx="19" cy="19" r="3.4" fill="#7c3aed"/>
+              <circle cx="11" cy="27" r="3.4" fill="#7c3aed"/>
+              <circle cx="27" cy="27" r="3.4" fill="#7c3aed"/>
+            </g>
+          </svg>
+        `
+      },
+      {
+        id: 'carrom',
+        file: 'carrom.html',
+        title: 'Carrom',
+        category: 'board',
+        modeLabel: 'Solo / Online / Room',
+        tag: 'Disc Striker',
+        guestAllowed: true,
+        desc: 'Line up precision shots, pocket the red queen, and clear your coins on the smooth wooden board.',
+        gradient: 'from-amber-500 via-orange-600 to-amber-900',
+        glowClass: 'hover:shadow-[0_18px_40px_-10px_rgba(245,158,11,0.55)] hover:border-amber-400/70',
+        btnGradient: 'bg-violet-600 hover:bg-violet-500 shadow-violet-500/40',
+        svg: `
+          <svg viewBox="0 0 180 120" class="w-full h-full drop-shadow-2xl" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <radialGradient id="carromWood" cx="50%" cy="45%" r="60%">
+                <stop offset="0%" stop-color="#fde68a"/>
+                <stop offset="100%" stop-color="#d97706"/>
+              </radialGradient>
+              <filter id="carromShadow"><feDropShadow dx="0" dy="6" stdDeviation="5" flood-color="#451a03" flood-opacity="0.6"/></filter>
+            </defs>
+            <g transform="translate(40, 10)" filter="url(#carromShadow)">
+              <!-- Wooden Frame -->
+              <rect x="0" y="0" width="100" height="100" rx="14" fill="#78350f" stroke="#fbbf24" stroke-width="2"/>
+              <rect x="9" y="9" width="82" height="82" rx="8" fill="url(#carromWood)"/>
+              <!-- Pockets -->
+              <circle cx="15" cy="15" r="6" fill="#0f172a"/>
+              <circle cx="85" cy="15" r="6" fill="#0f172a"/>
+              <circle cx="15" cy="85" r="6" fill="#0f172a"/>
+              <circle cx="85" cy="85" r="6" fill="#0f172a"/>
+              <!-- Center Ring -->
+              <circle cx="50" cy="50" r="19" fill="none" stroke="#92400e" stroke-width="1.5" stroke-dasharray="4 2"/>
+              <circle cx="50" cy="50" r="12" fill="none" stroke="#b91c1c" stroke-width="1.5"/>
+              <!-- Red Queen & Coins -->
+              <circle cx="50" cy="50" r="6.5" fill="#e11d48" stroke="#fda4af" stroke-width="1.5"/>
+              <circle cx="40" cy="44" r="5" fill="#1e293b" stroke="#64748b" stroke-width="1"/>
+              <circle cx="60" cy="44" r="5" fill="#fef3c7" stroke="#92400e" stroke-width="1"/>
+              <circle cx="40" cy="58" r="5" fill="#fef3c7" stroke="#92400e" stroke-width="1"/>
+              <circle cx="60" cy="58" r="5" fill="#1e293b" stroke="#64748b" stroke-width="1"/>
+              <!-- Striker -->
+              <circle cx="50" cy="80" r="7.5" fill="#38bdf8" stroke="#ffffff" stroke-width="2"/>
+              <circle cx="50" cy="80" r="3" fill="#ffffff"/>
+              <!-- Aim Line -->
+              <line x1="50" y1="71" x2="50" y2="57" stroke="#ffffff" stroke-width="1.8" stroke-dasharray="3 3" opacity="0.9"/>
+            </g>
+          </svg>
+        `
+      },
+      {
+        id: 'tic-tac-toe',
+        file: 'tic-tac-toe.html',
+        title: 'Tic Tac Toe',
+        category: 'strategy',
+        modeLabel: 'Solo / Online / Room',
+        tag: 'Quick Match',
+        guestAllowed: true,
+        desc: 'Fast-paced 3x3 strategy duels. Play solo against AI or challenge a friend head-to-head.',
+        gradient: 'from-fuchsia-600 via-purple-700 to-indigo-900',
+        glowClass: 'hover:shadow-[0_18px_40px_-10px_rgba(217,70,239,0.55)] hover:border-fuchsia-400/70',
+        btnGradient: 'bg-violet-600 hover:bg-violet-500 shadow-violet-500/40',
+        svg: `
+          <svg viewBox="0 0 180 120" class="w-full h-full drop-shadow-2xl" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <filter id="neonPink"><feGaussianBlur stdDeviation="2.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+              <filter id="neonCyan"><feGaussianBlur stdDeviation="2.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+            </defs>
+            <g transform="translate(42, 12)">
+              <!-- Glowing Grid -->
+              <line x1="32" y1="4" x2="32" y2="92" stroke="#e879f9" stroke-width="4" stroke-linecap="round" opacity="0.85"/>
+              <line x1="64" y1="4" x2="64" y2="92" stroke="#e879f9" stroke-width="4" stroke-linecap="round" opacity="0.85"/>
+              <line x1="4" y1="32" x2="92" y2="32" stroke="#67e8f9" stroke-width="4" stroke-linecap="round" opacity="0.85"/>
+              <line x1="4" y1="64" x2="92" y2="64" stroke="#67e8f9" stroke-width="4" stroke-linecap="round" opacity="0.85"/>
+              <!-- Neon X -->
+              <g stroke="#22d3ee" stroke-width="5.5" stroke-linecap="round" filter="url(#neonCyan)">
+                <line x1="10" y1="10" x2="24" y2="24"/>
+                <line x1="24" y1="10" x2="10" y2="24"/>
+                <line x1="41" y1="41" x2="55" y2="55"/>
+                <line x1="55" y1="41" x2="41" y2="55"/>
+                <line x1="72" y1="72" x2="86" y2="86"/>
+                <line x1="86" y1="72" x2="72" y2="86"/>
+              </g>
+              <!-- Neon O -->
+              <g fill="none" stroke="#f472b6" stroke-width="5" filter="url(#neonPink)">
+                <circle cx="48" cy="17" r="8.5"/>
+                <circle cx="17" cy="79" r="8.5"/>
+                <circle cx="79" cy="17" r="8.5"/>
+              </g>
+              <!-- Winning Slash -->
+              <line x1="7" y1="7" x2="89" y2="89" stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity="0.9"/>
+            </g>
+          </svg>
+        `
+      },
+      {
+        id: 'drift-challenge',
+        file: 'drift-challenge.html',
+        title: 'Drift Challenge',
+        category: 'racing',
+        modeLabel: 'Solo / Room',
+        tag: 'Precision Drift',
+        guestAllowed: true,
+        desc: 'Slide through tight hairpins, chain massive drift combos, and chase the fastest lap record.',
+        gradient: 'from-rose-600 via-red-600 to-slate-900',
+        glowClass: 'hover:shadow-[0_18px_40px_-10px_rgba(244,63,94,0.6)] hover:border-rose-400/70',
+        btnGradient: 'bg-violet-600 hover:bg-violet-500 shadow-violet-500/40',
+        svg: `
+          <svg viewBox="0 0 180 120" class="w-full h-full drop-shadow-2xl" xmlns="http://www.w3.org/2000/svg">
+            <!-- Tire Smoke Clouds -->
+            <circle cx="46" cy="86" r="14" fill="#ffffff" opacity="0.35"/>
+            <circle cx="62" cy="88" r="18" fill="#ffffff" opacity="0.45"/>
+            <circle cx="34" cy="78" r="10" fill="#e2e8f0" opacity="0.3"/>
+            <!-- Skid Marks -->
+            <path d="M18 96 Q 62 94, 98 66" stroke="#0f172a" stroke-width="6" fill="none" opacity="0.5" stroke-linecap="round"/>
+            <path d="M24 104 Q 72 100, 108 72" stroke="#0f172a" stroke-width="6" fill="none" opacity="0.45" stroke-linecap="round"/>
+            <!-- Speed Lines -->
+            <line x1="12" y1="28" x2="58" y2="28" stroke="#fda4af" stroke-width="3" stroke-linecap="round" opacity="0.8"/>
+            <line x1="26" y1="40" x2="66" y2="40" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity="0.6"/>
+            <line x1="124" y1="24" x2="168" y2="24" stroke="#fca5a5" stroke-width="2.5" stroke-linecap="round" opacity="0.7"/>
+            <!-- Stylized Sports Car -->
+            <g transform="translate(52, 34) rotate(-14 48 26)">
+              <path d="M10 34 L18 16 L46 8 L78 14 L94 26 L94 38 L10 38 Z" fill="#fb7185" stroke="#fff" stroke-width="2"/>
+              <path d="M26 17 L46 11 L68 15 L72 22 L22 22 Z" fill="#0f172a"/>
+              <rect x="82" y="25" width="12" height="5" rx="2" fill="#fef08a"/>
+              <rect x="6" y="22" width="10" height="6" rx="2" fill="#be123c"/>
+              <!-- Spoiler -->
+              <path d="M8 20 L2 12 L16 14" fill="#9f1239" stroke="#fecdd3" stroke-width="1.5"/>
+              <!-- Wheels -->
+              <circle cx="28" cy="38" r="10" fill="#0f172a" stroke="#e2e8f0" stroke-width="2.5"/>
+              <circle cx="28" cy="38" r="4" fill="#f43f5e"/>
+              <circle cx="76" cy="38" r="10" fill="#0f172a" stroke="#e2e8f0" stroke-width="2.5"/>
+              <circle cx="76" cy="38" r="4" fill="#f43f5e"/>
+            </g>
+          </svg>
+        `
+      },
+      {
+        id: 'bike-racing',
+        file: 'bike-racing.html',
+        title: 'Bike Racing',
+        category: 'racing',
+        modeLabel: 'Solo / Online / Room',
+        tag: 'High Speed',
+        guestAllowed: true,
+        desc: 'Weave through traffic, hit nitro boosts, and race to the finish line at breakneck speeds.',
+        gradient: 'from-cyan-500 via-blue-600 to-indigo-900',
+        glowClass: 'hover:shadow-[0_18px_40px_-10px_rgba(6,182,212,0.6)] hover:border-cyan-400/70',
+        btnGradient: 'bg-violet-600 hover:bg-violet-500 shadow-violet-500/40',
+        svg: `
+          <svg viewBox="0 0 180 120" class="w-full h-full drop-shadow-2xl" xmlns="http://www.w3.org/2000/svg">
+            <!-- Track Perspective -->
+            <path d="M0 112 L180 78" stroke="#38bdf8" stroke-width="3" opacity="0.5"/>
+            <path d="M18 118 L180 94" stroke="#67e8f9" stroke-width="2" stroke-dasharray="10 8" opacity="0.7"/>
+            <!-- Nitro Flame -->
+            <polygon points="44,74 12,80 42,88" fill="#fb923c" opacity="0.9"/>
+            <polygon points="44,77 24,81 44,85" fill="#fef08a"/>
+            <!-- Superbike Silhouette Leaning -->
+            <g transform="translate(40, 26) rotate(-10 52 38)">
+              <!-- Wheels -->
+              <circle cx="24" cy="56" r="15" fill="#0f172a" stroke="#38bdf8" stroke-width="3.5"/>
+              <circle cx="24" cy="56" r="6" fill="#06b6d4"/>
+              <circle cx="88" cy="56" r="15" fill="#0f172a" stroke="#38bdf8" stroke-width="3.5"/>
+              <circle cx="88" cy="56" r="6" fill="#06b6d4"/>
+              <!-- Chassis -->
+              <path d="M24 54 L46 32 L78 28 L94 40 L82 50 L44 52 Z" fill="#0ea5e9" stroke="#e0f2fe" stroke-width="2"/>
+              <!-- Rider & Helmet -->
+              <path d="M40 32 C44 16, 62 12, 74 22" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round"/>
+              <circle cx="72" cy="14" r="9.5" fill="#f8fafc" stroke="#0284c7" stroke-width="2"/>
+              <path d="M72 11 L82 14 L74 18 Z" fill="#0f172a"/>
+              <!-- Headlight Beam -->
+              <polygon points="94,38 134,26 134,48" fill="#e0f2fe" opacity="0.3"/>
+            </g>
+          </svg>
+        `
+      },
+      {
+        id: 'big-memory-match',
+        file: 'big-memory-match.html',
+        title: 'Big Memory Match',
+        category: 'puzzle',
+        modeLabel: 'Solo / Online / Room',
+        tag: 'Brain Teaser',
+        guestAllowed: true,
+        desc: 'Flip cards, sharpen your focus, and match every pair before the timer runs out.',
+        gradient: 'from-emerald-500 via-teal-600 to-cyan-900',
+        glowClass: 'hover:shadow-[0_18px_40px_-10px_rgba(16,185,129,0.55)] hover:border-emerald-400/70',
+        btnGradient: 'bg-violet-600 hover:bg-violet-500 shadow-violet-500/40',
+        svg: `
+          <svg viewBox="0 0 180 120" class="w-full h-full drop-shadow-2xl" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <filter id="cardSh"><feDropShadow dx="0" dy="6" stdDeviation="5" flood-color="#022c22" flood-opacity="0.55"/></filter>
+            </defs>
+            <!-- Back Card -->
+            <g transform="translate(30, 18) rotate(-14 28 40)" filter="url(#cardSh)">
+              <rect x="0" y="0" width="52" height="72" rx="10" fill="#0f766e" stroke="#5eead4" stroke-width="2.5"/>
+              <text x="26" y="46" font-size="30" font-weight="bold" fill="#ccfbf1" text-anchor="middle" font-family="sans-serif">?</text>
+            </g>
+            <!-- Middle Flipped Card -->
+            <g transform="translate(64, 14) rotate(0 28 40)" filter="url(#cardSh)">
+              <rect x="0" y="0" width="54" height="74" rx="10" fill="#ffffff" stroke="#34d399" stroke-width="2.5"/>
+              <polygon points="27,18 33,31 47,33 37,43 39,57 27,50 15,57 17,43 7,33 21,31" fill="#10b981"/>
+            </g>
+            <!-- Right Card -->
+            <g transform="translate(96, 22) rotate(14 28 40)" filter="url(#cardSh)">
+              <rect x="0" y="0" width="52" height="72" rx="10" fill="#ecfdf5" stroke="#2dd4bf" stroke-width="2.5"/>
+              <polygon points="26,18 32,30 45,32 35,41 37,54 26,48 15,54 17,41 7,32 20,30" fill="#f59e0b"/>
+            </g>
+            <!-- Sparkles -->
+            <circle cx="34" cy="24" r="3" fill="#fef08a"/>
+            <circle cx="146" cy="26" r="3.5" fill="#a7f3d0"/>
+          </svg>
+        `
+      },
+      {
+        id: 'cricket',
+        file: 'cricket.html',
+        title: 'Cricket',
+        category: 'sports',
+        modeLabel: 'Solo / Online / Room',
+        tag: 'Championship',
+        guestAllowed: true,
+        desc: 'Step up to the crease, time your sixes, and bowl winning overs in championship matches.',
+        gradient: 'from-green-500 via-emerald-600 to-green-950',
+        glowClass: 'hover:shadow-[0_18px_40px_-10px_rgba(34,197,94,0.58)] hover:border-green-400/70',
+        btnGradient: 'bg-violet-600 hover:bg-violet-500 shadow-violet-500/40',
+        svg: `
+          <svg viewBox="0 0 180 120" class="w-full h-full drop-shadow-2xl" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <filter id="stumpGlow"><feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#052e16" flood-opacity="0.6"/></filter>
+            </defs>
+            <!-- Stadium Glow Arc -->
+            <ellipse cx="90" cy="108" rx="74" ry="18" fill="#86efac" opacity="0.22"/>
+            <!-- Stumps & Bails -->
+            <g transform="translate(88, 22)" filter="url(#stumpGlow)">
+              <rect x="0" y="10" width="7" height="68" rx="3.5" fill="#fef3c7" stroke="#d97706" stroke-width="1"/>
+              <rect x="14" y="10" width="7" height="68" rx="3.5" fill="#fef3c7" stroke="#d97706" stroke-width="1"/>
+              <rect x="28" y="10" width="7" height="68" rx="3.5" fill="#fef3c7" stroke="#d97706" stroke-width="1"/>
+              <rect x="0" y="4" width="17" height="5" rx="2.5" fill="#f59e0b"/>
+              <rect x="18" y="4" width="17" height="5" rx="2.5" fill="#f59e0b"/>
+            </g>
+            <!-- Cricket Bat -->
+            <g transform="translate(46, 18) rotate(-26 24 44)" filter="url(#stumpGlow)">
+              <rect x="18" y="0" width="9" height="28" rx="4" fill="#1e293b" stroke="#94a3b8" stroke-width="1"/>
+              <rect x="10" y="26" width="25" height="60" rx="6" fill="#fde68a" stroke="#b45309" stroke-width="1.8"/>
+              <line x1="22.5" y1="28" x2="22.5" y2="82" stroke="#d97706" stroke-width="1.5" opacity="0.7"/>
+            </g>
+            <!-- Red Leather Cricket Ball -->
+            <g transform="translate(132, 68)" filter="url(#stumpGlow)">
+              <circle cx="0" cy="0" r="15" fill="#dc2626" stroke="#fca5a5" stroke-width="1.5"/>
+              <path d="M-11 -9 Q 0 0, 11 9" stroke="#ffffff" stroke-width="2" stroke-dasharray="3 2.5" fill="none"/>
+              <circle cx="-5" cy="-5" r="3" fill="#ffffff" opacity="0.35"/>
+            </g>
+          </svg>
+        `
+      }
+    ];
+
+    /* ---------------------- APP STATE ---------------------- */
+    let currentUser = null;
+    let pendingSignUpCreds = null;
+    let selectedSetupAvatar = AVATAR_PRESETS[0];
+    let activeRoom = null;
+    let voiceState = { open: false, muted: false, deafened: false };
+
+    let db = loadStorage('gamex_db', {
+      users: [
+        {
+          email: 'pro@gamex.gg',
+          password: 'gamex123',
+          username: 'ShadowPulse',
+          avatar: AVATAR_PRESETS[0],
+          dob: '2001-05-14',
+          stats: { plays: 18, wins: 11, highScore: 240 }
+        }
+      ],
+      friends: [
+        { username: 'PixelQueen', avatar: AVATAR_PRESETS[3], status: 'Online • In Lobby', online: true },
+        { username: 'TurboFox', avatar: AVATAR_PRESETS[4], status: 'In Game • Cyber Shooter', online: true },
+        { username: 'NightWolf', avatar: AVATAR_PRESETS[2], status: 'Offline', online: false }
+      ],
+      requests: [
+        { username: 'AeroStrike', avatar: AVATAR_PRESETS[1] },
+        { username: 'BlazeRunner', avatar: AVATAR_PRESETS[5] }
+      ]
+    });
+
+    db.users = db.users || []; db.friends = db.friends || []; db.requests = db.requests || [];
+    db.friends.forEach(f => { f.owner = f.owner || 'ShadowPulse'; });
+    db.requests.forEach(r => { r.to = r.to || 'ShadowPulse'; });
+
+    function loadStorage(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch (e) { return fallback; }
+    }
+
+    function saveStorage(key, value) {
+      try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
+    }
+
+    /* ---------------------- TOAST NOTIFICATIONS ---------------------- */
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const colors = {
+        info: 'border-violet-500/40 text-slate-900 dark:text-white',
+        success: 'border-emerald-500/50 text-emerald-700 dark:text-emerald-300',
+        error: 'border-rose-500/50 text-rose-700 dark:text-rose-300'
+      };
+      const icons = {
+        info: 'fa-circle-info text-violet-500',
+        success: 'fa-circle-check text-emerald-500',
+        error: 'fa-circle-exclamation text-rose-500'
+      };
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto glass border ${colors[type] || colors.info} rounded-2xl px-4 py-3 shadow-xl flex items-center gap-2.5 text-xs font-semibold fade-in-up`;
+      toast.innerHTML = `<i class="fa-solid ${icons[type] || icons.info} text-sm"></i><span>${message}</span>`;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transition = 'opacity 0.25s';
+        setTimeout(() => toast.remove(), 250);
+      }, 3000);
+    }
+
+    /* ---------------------- THEME & SOUND ---------------------- */
+    function toggleTheme() {
+      SoundFX.click();
+      const html = document.documentElement;
+      const isDark = html.classList.toggle('dark');
+      localStorage.setItem('gamex_theme', isDark ? 'dark' : 'light');
+      document.querySelectorAll('.theme-toggle-btn i').forEach(i => {
+        i.className = isDark ? 'fa-solid fa-sun text-amber-400' : 'fa-solid fa-moon text-indigo-500';
+      });
+    }
+
+    function toggleSound() {
+      SoundFX.enabled = !SoundFX.enabled;
+      if (SoundFX.enabled) SoundFX.click();
+      document.querySelectorAll('.sound-toggle-btn i').forEach(i => {
+        i.className = SoundFX.enabled ? 'fa-solid fa-volume-high text-violet-500' : 'fa-solid fa-volume-xmark text-slate-400';
+      });
+      showToast(SoundFX.enabled ? 'Sound FX enabled' : 'Sound FX muted', 'info');
+    }
+
+    /* ---------------------- AUTH FLOW ---------------------- */
+    function switchAuthTab(tab) {
+      SoundFX.click();
+      const isIn = tab === 'signin';
+      document.getElementById('signInForm').classList.toggle('hidden', !isIn);
+      document.getElementById('signUpForm').classList.toggle('hidden', isIn);
+      document.getElementById('tabSignInBtn').className = isIn
+        ? 'py-2.5 rounded-xl text-sm font-semibold transition bg-white dark:bg-slate-900 text-violet-600 dark:text-cyan-400 shadow'
+        : 'py-2.5 rounded-xl text-sm font-semibold transition text-slate-600 dark:text-slate-400';
+      document.getElementById('tabSignUpBtn').className = !isIn
+        ? 'py-2.5 rounded-xl text-sm font-semibold transition bg-white dark:bg-slate-900 text-violet-600 dark:text-cyan-400 shadow'
+        : 'py-2.5 rounded-xl text-sm font-semibold transition text-slate-600 dark:text-slate-400';
+    }
+
+    function handleSignIn(e) {
+      e.preventDefault();
+      SoundFX.click();
+      const email = document.getElementById('signInEmail').value.trim().toLowerCase();
+      const pass = document.getElementById('signInPassword').value;
+      const found = db.users.find(u => u.email.toLowerCase() === email && u.password === pass);
+      if (!found) {
+        SoundFX.lose();
+        showToast('Invalid email or password. Try pro@gamex.gg / gamex123', 'error');
+        return;
+      }
+      currentUser = { ...found, isGuest: false };
+      saveStorage('gamex_session', currentUser);
+      SoundFX.win();
+      showToast(`Welcome back, ${currentUser.username}!`, 'success');
+      enterDashboard();
+    }
+
+    function handleSignUp(e) {
+      e.preventDefault();
+      SoundFX.click();
+      const email = document.getElementById('signUpEmail').value.trim().toLowerCase();
+      const password = document.getElementById('signUpPassword').value;
+      if (db.users.some(u => u.email.toLowerCase() === email)) {
+        showToast('An account with that email already exists. Please Sign In.', 'error');
+        return;
+      }
+      pendingSignUpCreds = { email, password };
+      document.getElementById('authCardMain').classList.add('hidden');
+      document.getElementById('profileSetupCard').classList.remove('hidden');
+      initSetupAvatarPresets();
+    }
+
+    function initSetupAvatarPresets() {
+      const preview = document.getElementById('setupAvatarPreview');
+      preview.src = selectedSetupAvatar;
+      const grid = document.getElementById('setupAvatarPresets');
+      grid.innerHTML = AVATAR_PRESETS.map(url => `
+        <button type="button" onclick="selectPresetAvatar('${url}')" class="w-10 h-10 rounded-xl overflow-hidden border-2 transition ${selectedSetupAvatar === url ? 'border-violet-500 scale-110' : 'border-transparent opacity-80 hover:opacity-100'}">
+          <img src="${url}" class="w-full h-full object-cover" />
+        </button>
+      `).join('');
+    }
+
+    function selectPresetAvatar(url) {
+      SoundFX.click();
+      selectedSetupAvatar = url;
+      initSetupAvatarPresets();
+    }
+
+    function handleAvatarUpload(event, targetImgId, saveToCurrent = false) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        document.getElementById(targetImgId).src = reader.result;
+        if (saveToCurrent && currentUser && !currentUser.isGuest) {
+          currentUser.avatar = reader.result;
+          syncCurrentUser();
+          showToast('Avatar updated!', 'success');
+        } else {
+          selectedSetupAvatar = reader.result;
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function completeProfileSetup(e) {
+      e.preventDefault();
+      SoundFX.win();
+      const username = document.getElementById('setupUsername').value.trim();
+      const dob = document.getElementById('setupDob').value;
+      const newUser = {
+        email: pendingSignUpCreds.email,
+        password: pendingSignUpCreds.password,
+        username,
+        avatar: selectedSetupAvatar,
+        dob,
+        stats: { plays: 0, wins: 0, highScore: 0 }
+      };
+      db.users.push(newUser);
+      saveStorage('gamex_db', db);
+      currentUser = { ...newUser, isGuest: false };
+      saveStorage('gamex_session', currentUser);
+      showToast('Profile saved! Welcome to GameX.', 'success');
+      enterDashboard();
+    }
+
+    function continueAsGuest() {
+      SoundFX.click();
+      const rand = Math.floor(1000 + Math.random() * 9000);
+      currentUser = {
+        username: `Guest_${rand}`,
+        email: 'temporary@guest.session',
+        avatar: AVATAR_PRESETS[rand % AVATAR_PRESETS.length],
+        dob: '',
+        isGuest: true,
+        stats: { plays: 0, wins: 0, highScore: 0 }
+      };
+      saveStorage('gamex_session', currentUser);
+      showToast(`Entered as ${currentUser.username} (Temporary Session)`, 'info');
+      enterDashboard();
+    }
+
+    function upgradeGuestToAccount() {
+      SoundFX.click();
+      currentUser = null;
+      stopFriendSync();
+      localStorage.removeItem('gamex_session');
+      stopFriendPresence();
+      document.documentElement.dataset.session = 'out';
+      document.getElementById('dashboardApp').classList.add('hidden');
+      document.getElementById('authScreen').classList.remove('hidden');
+      document.getElementById('authCardMain').classList.remove('hidden');
+      document.getElementById('profileSetupCard').classList.add('hidden');
+      switchAuthTab('signup');
+    }
+
+    function signOut() {
+      SoundFX.click();
+      currentUser = null;
+      activeRoom = null;
+      stopFriendSync();
+      localStorage.removeItem('gamex_session');
+      stopFriendPresence();
+      document.documentElement.dataset.session = 'out';
+      if (sb) sb.auth.signOut().catch(() => {});
+      document.getElementById('dashboardApp').classList.add('hidden');
+      document.getElementById('authScreen').classList.remove('hidden');
+      document.getElementById('authCardMain').classList.remove('hidden');
+      document.getElementById('profileSetupCard').classList.add('hidden');
+      showToast('Signed out successfully.', 'info');
+    }
+
+    function syncCurrentUser() {
+      if (!currentUser || currentUser.isGuest) return;
+      const idx = db.users.findIndex(u => u.email === currentUser.email);
+      if (idx !== -1) {
+        db.users[idx] = { ...db.users[idx], ...currentUser };
+        saveStorage('gamex_db', db);
+      }
+      saveStorage('gamex_session', currentUser);
+      renderUserUI();
+    }
+
+    /* ---------------------- DASHBOARD RENDERING ---------------------- */
+    function enterDashboard() {
+      document.documentElement.dataset.session = 'in';
+      document.getElementById('authScreen').classList.add('hidden');
+      document.getElementById('dashboardApp').classList.remove('hidden');
+      renderUserUI();
+      renderGamesGrid('homeGamesGrid', 'all');
+      renderGamesGrid('libraryGamesGrid', 'all');
+      renderHomeWidgets();
+      renderFriendsPage();
+      startFriendSync();
+      renderProfilePage();
+      renderVoiceParticipants();
+      navigateTo('home');
+    }
+
+    function renderUserUI() {
+      if (!currentUser) return;
+      document.getElementById('sidebarAvatar').src = currentUser.avatar;
+      document.getElementById('sidebarUsername').textContent = currentUser.username;
+      document.getElementById('homeWelcomeName').textContent = currentUser.username;
+      document.getElementById('sidebarStatus').innerHTML = currentUser.isGuest
+        ? `<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> Guest Session`
+        : `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Online`;
+      document.getElementById('guestBanner').classList.toggle('hidden', !currentUser.isGuest);
+
+      const badge = document.getElementById('sidebarFriendBadge');
+      const pending = incomingRequests().length;
+      if (!currentUser.isGuest && pending > 0) {
+        badge.textContent = pending;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+
+    function navigateTo(pageId) {
+      SoundFX.click();
+      document.querySelectorAll('.app-page').forEach(p => p.classList.add('hidden'));
+      const target = document.getElementById(`page-${pageId}`);
+      if (target) target.classList.remove('hidden');
+
+      const titles = {
+        home: 'Home / Lobby',
+        games: 'Games Library',
+        rooms: 'Private Rooms',
+        friends: 'Friends & Requests',
+        profile: 'Profile & Settings'
+      };
+      document.getElementById('pageTitle').textContent = titles[pageId] || 'GameX';
+
+      document.querySelectorAll('.nav-item').forEach(btn => {
+        const active = btn.dataset.nav === pageId;
+        btn.classList.toggle('bg-violet-600', active);
+        btn.classList.toggle('text-white', active);
+        btn.classList.toggle('shadow-lg', active);
+        btn.classList.toggle('text-slate-600', !active);
+        btn.classList.toggle('dark:text-slate-300', !active);
+      });
+    }
+
+    // Makes SVG ids unique so artwork reused inside buttons never clashes with the card banner
+    function uniqueSvg(svg, suffix) {
+      return svg
+        .replace(/id="([\w-]+)"/g, (m, id) => `id="${id}_${suffix}"`)
+        .replace(/url\(#([\w-]+)\)/g, (m, id) => `url(#${id}_${suffix})`);
+    }
+
+    function renderGamesGrid(containerId, filter) {
+      const container = document.getElementById(containerId);
+      const list = filter === 'all' ? GAMES_CATALOG : GAMES_CATALOG.filter(g => g.category === filter);
+      const isLibrary = containerId === 'libraryGamesGrid';
+      const displayList = isLibrary ? list : list.slice(0, 4);
+
+      container.innerHTML = displayList.map(g => `
+        <div class="game-card-3d group rounded-3xl p-4 flex flex-col gap-3.5 bg-white/85 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/90 dark:border-slate-700/70 shadow-lg ${g.glowClass} overflow-hidden">
+          <!-- High-Graphics Animated Banner -->
+          <div class="relative h-36 rounded-2xl bg-gradient-to-br ${g.gradient} flex items-center justify-center overflow-hidden shadow-inner">
+            <!-- Subtle Grid Overlay -->
+            <div class="absolute inset-0 opacity-20" style="background-image: linear-gradient(to right, rgba(255,255,255,0.22) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.22) 1px, transparent 1px); background-size: 20px 20px;"></div>
+            <!-- Radial Highlight -->
+            <div class="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgba(255,255,255,0.35),transparent_55%)]"></div>
+            <!-- Layered Custom SVG Artwork -->
+            <div class="game-art-layer relative z-10 w-full h-full flex items-center justify-center p-1.5">
+              ${g.svg}
+            </div>
+            <!-- Animated Shine Sheen -->
+            <div class="game-shine"></div>
+            <!-- Top Badges -->
+            <span class="absolute top-2.5 left-2.5 z-30 px-2.5 py-0.5 rounded-full bg-black/45 text-white text-[10px] font-bold tracking-wide uppercase backdrop-blur-md border border-white/15">
+              ${g.tag}
+            </span>
+            ${g.guestAllowed ? `<span class="absolute top-2.5 right-2.5 z-30 px-2.5 py-0.5 rounded-full bg-emerald-500/90 text-white text-[10px] font-bold backdrop-blur-md shadow border border-white/20"><i class="fa-solid fa-check mr-1"></i>Guest OK</span>` : ''}
+          </div>
+
+          <!-- Title & Metadata -->
+          <div class="flex-1 space-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <h4 class="font-display font-bold text-lg text-slate-900 dark:text-white tracking-tight truncate">${g.title}</h4>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
+              <span class="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-violet-500/10 dark:bg-cyan-500/15 text-violet-600 dark:text-cyan-300">
+                <i class="fa-solid fa-signal text-[9px]"></i> ${g.modeLabel}
+              </span>
+            </div>
+            <p class="text-xs text-slate-600 dark:text-slate-400 pt-1 line-clamp-2 leading-relaxed">${g.desc}</p>
+          </div>
+
+          <!-- Upgraded Action Buttons (with game picture) -->
+          <div class="flex gap-2.5 pt-1.5">
+            <button onclick="launchGame('${g.id}')" class="game-play-btn play-btn-3d flex-1 min-w-0 ${g.btnGradient} text-white flex items-center gap-3 border border-white/25" title="Play ${g.title}">
+              <span class="play-btn-thumb">${uniqueSvg(g.svg, containerId + '_' + g.id)}</span>
+              <span class="flex flex-col items-start leading-tight text-left min-w-0">
+                <span class="text-[13px] font-extrabold tracking-wider uppercase drop-shadow">Play Now</span>
+                <span class="text-[10px] font-semibold text-white/80 truncate max-w-full">${g.modeLabel.replace(/ \/ /g, ' • ')}</span>
+              </span>
+              <span class="play-btn-arrow ml-auto w-8 h-8 shrink-0 rounded-full bg-white/25 flex items-center justify-center">
+                <i class="fa-solid fa-play text-[11px]"></i>
+              </span>
+            </button>
+            <button onclick="quickCreateRoomForGame('${g.id}')" class="room-btn-3d shrink-0" title="Create Private Room for ${g.title}">
+              <span class="room-btn-icon"><i class="fa-solid fa-door-open text-sm"></i></span>
+              <span class="hidden sm:inline">Room</span>
+            </button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function launchGame(gameId, roomCode = null) {
+      const game = GAMES_CATALOG.find(g => g.id === gameId);
+      if (!game) return;
+      SoundFX.click();
+
+      const params = new URLSearchParams();
+      if (roomCode) {
+        params.set('room', roomCode);
+        params.set('mode', 'room');
+      }
+      if (currentUser?.isGuest) {
+        params.set('guest', 'true');
+      }
+      const query = params.toString();
+      const targetUrl = query ? `${game.file}?${query}` : game.file;
+
+      showToast(`Launching ${game.title}...`, 'success');
+      setTimeout(() => {
+        window.open(targetUrl, '_self');
+      }, 350);
+    }
+
+    function quickCreateRoomForGame(gameId) {
+      navigateTo('rooms');
+      const select = document.getElementById('newRoomGame');
+      if (select) select.value = gameId;
+      const game = GAMES_CATALOG.find(g => g.id === gameId);
+      showToast(`Ready to create a room for ${game ? game.title : gameId}`, 'info');
+    }
+
+    function filterGames(filter) {
+      SoundFX.click();
+      document.querySelectorAll('.game-filter-btn').forEach(b => {
+        const active = b.dataset.filter === filter;
+        b.className = active
+          ? 'game-filter-btn px-3.5 py-2 rounded-xl text-xs font-semibold bg-violet-600 text-white transition'
+          : 'game-filter-btn px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 transition';
+      });
+      renderGamesGrid('libraryGamesGrid', filter);
+    }
+
+    function renderHomeWidgets() {
+      const roomsEl = document.getElementById('homeRoomsList');
+      roomsEl.innerHTML = [
+        { name: 'Chill Ludo Squad', code: 'GMX-4K2', game: 'Ludo', players: '2/4', guests: true },
+        { name: 'Weekend Cricket League', code: 'GMX-9X7', game: 'Cricket', players: '3/6', guests: false }
+      ].map(r => `
+        <div class="flex items-center justify-between p-3 rounded-2xl bg-slate-100/80 dark:bg-slate-800/60">
+          <div>
+            <div class="text-sm font-bold">${r.name}</div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">${r.game} • ${r.players} • <span class="font-mono text-cyan-500">${r.code}</span></div>
+          </div>
+          <button onclick="quickJoinRoom('${r.code}', ${r.guests})" class="px-3.5 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold transition">Join</button>
+        </div>
+      `).join('');
+
+      const friendsEl = document.getElementById('homeFriendsList');
+      if (currentUser?.isGuest) {
+        friendsEl.innerHTML = `
+          <div class="text-center py-6 text-xs text-slate-500 dark:text-slate-400 space-y-2">
+            <i class="fa-solid fa-lock text-2xl text-amber-500"></i>
+            <p>Friends list is unavailable in Guest Mode.</p>
+          </div>`;
+        return;
+      }
+      friendsEl.innerHTML = myFriends().map(f => {
+        const live = getFriendPresence(f);
+        if (!live) return '';
+        const game = live.game || '';
+        const roomCode = live.room || '';
+        const label = game && game !== 'home'
+          ? `${friendGameLabel(game)}${roomCode ? ' · In lobby' : ''}`
+          : 'Online · GameX Lobby';
+        const join = game && game !== 'home' && roomCode
+          ? `<button onclick="joinFriendLobby('${encodeURIComponent(game)}','${encodeURIComponent(roomCode)}')" class="px-2.5 py-1 rounded-lg bg-cyan-600 text-white text-[10px] font-bold">Join</button>`
+          : '';
+        return `
+          <div class="flex items-center gap-2.5 p-2.5 rounded-2xl bg-slate-100/80 dark:bg-slate-800/60">
+            <img src="${esc(f.avatar)}" class="w-9 h-9 rounded-xl" />
+            <div class="flex-1 min-w-0">
+              <div class="text-sm font-bold truncate">${esc(f.username)}</div>
+              <div class="text-[11px] text-emerald-500 truncate">${esc(label)}</div>
+            </div>
+            ${join}
+          </div>`;
+      }).join('') || `<p class="text-xs text-slate-500 py-3">No friends online right now.</p>`;
+    }
+
+    /* ---------------------- PRIVATE ROOMS ---------------------- */
+    function generateRoomCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = 'GMX-';
+      for (let i = 0; i < 3; i++) code += chars[Math.floor(Math.random() * chars.length)];
+      return code;
+    }
+
+    function createPrivateRoom() {
+      SoundFX.click();
+      const name = document.getElementById('newRoomName').value.trim() || `${currentUser.username}'s Room`;
+      const gameId = document.getElementById('newRoomGame').value;
+      const allowGuests = document.getElementById('newRoomAllowGuests').checked;
+      activeRoom = {
+        code: generateRoomCode(),
+        name,
+        gameId,
+        allowGuests,
+        players: [{ username: currentUser.username, avatar: currentUser.avatar, host: true }],
+        messages: [{ sender: 'GameX Bot', text: `Room created! Share code to invite friends.` }]
+      };
+      renderActiveRoom();
+      showToast(`Private room ${activeRoom.code} created!`, 'success');
+    }
+
+    function quickJoinRoom(code, allowsGuests) {
+      if (currentUser?.isGuest && !allowsGuests) {
+        showToast('This room does not allow guests. Sign up to join!', 'error');
+        return;
+      }
+      navigateTo('rooms');
+      document.getElementById('joinRoomCodeInput').value = code;
+      joinRoomByCode();
+    }
+
+    function joinRoomByCode() {
+      SoundFX.click();
+      const code = document.getElementById('joinRoomCodeInput').value.trim().toUpperCase();
+      if (!code) { showToast('Enter a room code first.', 'error'); return; }
+      // Find the game that has this room open right now (friends' games report their room through the GameX Party hub).
+      const found = window.GameXHub ? window.GameXHub.findRoom(code) : null;
+      if (!found) {
+        showToast(`No open room "${code}" right now. Ask your friend to open their game, then join from the GameX Party panel.`, 'error');
+        return;
+      }
+      showToast(`Joining ${found.gameName} room ${code}...`, 'success');
+      launchGame(found.game, code);
+    }
+
+    function renderActiveRoom() {
+      const empty = document.getElementById('noActiveRoomState');
+      const lobby = document.getElementById('activeRoomLobby');
+      if (!activeRoom) {
+        empty.classList.remove('hidden');
+        lobby.classList.add('hidden');
+        return;
+      }
+      empty.classList.add('hidden');
+      lobby.classList.remove('hidden');
+      const game = GAMES_CATALOG.find(g => g.id === activeRoom.gameId) || GAMES_CATALOG[0];
+      document.getElementById('lobbyRoomName').textContent = activeRoom.name;
+      document.getElementById('lobbyRoomGame').textContent = `Game: ${game.title}`;
+      document.getElementById('lobbyRoomCode').textContent = activeRoom.code;
+      document.getElementById('lobbyGuestBadge').textContent = activeRoom.allowGuests ? 'Guests Allowed' : 'Accounts Only';
+      document.getElementById('lobbyPlayersGrid').innerHTML = activeRoom.players.map(p => `
+        <div class="p-2.5 rounded-2xl bg-slate-100/80 dark:bg-slate-800/70 flex items-center gap-2.5">
+          <img src="${p.avatar}" class="w-8 h-8 rounded-lg" />
+          <div class="min-w-0">
+            <div class="text-xs font-bold truncate">${p.username}</div>
+            <div class="text-[10px] ${p.host ? 'text-amber-500' : 'text-emerald-500'}">${p.host ? 'Host' : 'Ready'}</div>
+          </div>
+        </div>
+      `).join('');
+      const chatEl = document.getElementById('roomChatMessages');
+      chatEl.innerHTML = activeRoom.messages.map(m => `
+        <div class="bg-white/70 dark:bg-slate-800/80 rounded-xl px-3 py-1.5">
+          <span class="font-bold text-violet-500 dark:text-cyan-400">${m.sender}:</span> ${m.text}
+        </div>
+      `).join('');
+      chatEl.scrollTop = chatEl.scrollHeight;
+    }
+
+    function copyRoomCode() {
+      if (!activeRoom) return;
+      const el = document.createElement('textarea');
+      el.value = activeRoom.code;
+      document.body.appendChild(el);
+      el.select();
+      document.execCommand('copy');
+      document.body.removeChild(el);
+      SoundFX.click();
+      showToast(`Copied ${activeRoom.code} to clipboard!`, 'success');
+    }
+
+    function sendRoomChat(e) {
+      e.preventDefault();
+      const input = document.getElementById('roomChatInput');
+      const text = input.value.trim();
+      if (!text || !activeRoom) return;
+      activeRoom.messages.push({ sender: currentUser.username, text });
+      input.value = '';
+      SoundFX.pop();
+      renderActiveRoom();
+    }
+
+    function leaveRoom() {
+      activeRoom = null;
+      renderActiveRoom();
+      showToast('Left the room.', 'info');
+    }
+
+    function launchRoomGame() {
+      if (activeRoom) launchGame(activeRoom.gameId, activeRoom.code);
+    }
+
+    /* ---------------------- FRIENDS (Supabase: works across devices) ---------------------- */
+    /* Tables: gamex_profiles, gamex_friend_requests, gamex_friendships (see gamex_friends.sql).
+       cloud holds the last loaded state for this account. */
+    let cloud = { friends: [], incoming: [], outgoing: [] };
+    let friendTimer = null, friendChannel = null;
+    // Live game presence is read from the same channel used by gamex-hub.js.
+    // Joining a friend's room opens its lobby; it never presses Start Match.
+    let friendLiveChannel = null, friendPresenceByName = {};
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const myName = () => currentUser?.username || '';
+    const friendsOnline = () => !!(sb && currentUser && !currentUser.isGuest);
+    const myFriends = () => cloud.friends;
+    const incomingRequests = () => cloud.incoming;
+    const outgoingRequests = () => cloud.outgoing;
+
+    function onFriendsChanged() {
+      paintFriends();
+      renderUserUI();
+      renderHomeWidgets();
+    }
+
+    function startFriendPresence() {
+      if (!friendsOnline() || friendLiveChannel) return;
+      friendLiveChannel = sb.channel('gamex-live', { config: { presence: { key: myName() } } });
+      friendLiveChannel.on('presence', { event: 'sync' }, () => {
+        const state = friendLiveChannel.presenceState();
+        const next = {};
+        Object.keys(state || {}).forEach(key => {
+          (state[key] || []).forEach(meta => {
+            const username = String(meta?.name || key).toLowerCase();
+            if (username && username !== myName().toLowerCase()) next[username] = meta;
+          });
+        });
+        friendPresenceByName = next;
+        onFriendsChanged();
+      });
+      friendLiveChannel.subscribe();
+    }
+
+    function stopFriendPresence() {
+      if (friendLiveChannel && sb) sb.removeChannel(friendLiveChannel);
+      friendLiveChannel = null;
+      friendPresenceByName = {};
+    }
+
+    function getFriendPresence(friend) {
+      return friendLiveChannel ? (friendPresenceByName[String(friend.username).toLowerCase()] || null) : null;
+    }
+
+    function friendGameLabel(game) {
+      const item = GAMES_CATALOG.find(g => g.id === game);
+      return item ? item.title : (game || 'Game');
+    }
+
+    function joinFriendLobby(encodedGame, encodedRoom) {
+      const game = decodeURIComponent(encodedGame || '');
+      const roomCode = decodeURIComponent(encodedRoom || '');
+      if (!game || !roomCode) return;
+      // launchGame only opens the selected game's room URL. The host must
+      // separately press Start Match inside that game's lobby.
+      launchGame(game, roomCode);
+    }
+
+    async function upsertCloudProfile() {
+      if (!friendsOnline()) return;
+      const { error } = await sb.from('gamex_profiles').upsert(
+        { username: currentUser.username, avatar: currentUser.avatar },
+        { onConflict: 'username_lc' });
+      if (error) console.warn('Profile sync failed:', error.message);
+    }
+
+    async function refreshFriends() {
+      if (!friendsOnline()) return;
+      const me = myName();
+      const [inc, out, fr] = await Promise.all([
+        sb.from('gamex_friend_requests').select('id, from_username, from_avatar').eq('to_username', me).order('created_at'),
+        sb.from('gamex_friend_requests').select('id, to_username, to_avatar').eq('from_username', me).order('created_at'),
+        sb.from('gamex_friendships').select('friend_username, friend_avatar').eq('owner_username', me).order('created_at')
+      ]);
+      const err = inc.error || out.error || fr.error;
+      if (err) { console.warn('Friends sync failed:', err.message); return; }
+      if (!friendsOnline() || myName() !== me) return;   // signed out or switched while loading
+      cloud = {
+        incoming: inc.data.map(r => ({ id: r.id, username: r.from_username, avatar: r.from_avatar })),
+        outgoing: out.data.map(r => ({ id: r.id, username: r.to_username, avatar: r.to_avatar })),
+        friends: fr.data.map(r => ({ username: r.friend_username, avatar: r.friend_avatar, status: 'Friend', online: true }))
+      };
+      onFriendsChanged();
+    }
+
+    function startFriendSync() {
+      if (!friendsOnline()) return;
+      upsertCloudProfile().then(refreshFriends);
+      startFriendPresence();
+      clearInterval(friendTimer);
+      friendTimer = setInterval(refreshFriends, 10000);
+      if (!friendChannel) {
+        friendChannel = sb.channel('gamex-friends')
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'gamex_friend_requests' }, () => refreshFriends())
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'gamex_friendships' }, () => refreshFriends())
+          .subscribe();
+      }
+    }
+
+    function stopFriendSync() {
+      clearInterval(friendTimer); friendTimer = null;
+      if (friendChannel && sb) sb.removeChannel(friendChannel);
+      friendChannel = null;
+      stopFriendPresence();
+      cloud = { friends: [], incoming: [], outgoing: [] };
+    }
+
+    function paintFriends() {
+      const locked = currentUser?.isGuest;
+      document.getElementById('friendsGuestLock').classList.toggle('hidden', !locked);
+      document.getElementById('friendsContent').classList.toggle('hidden', locked);
+      if (locked) return;
+
+      const incoming = cloud.incoming, outgoing = cloud.outgoing, friends = cloud.friends;
+      document.getElementById('pendingCountBadge').textContent = incoming.length;
+
+      const incomingHtml = incoming.map((r, idx) => `
+          <div class="flex items-center justify-between gap-2 p-2.5 rounded-2xl bg-slate-100/80 dark:bg-slate-800/60">
+            <div class="flex items-center gap-2.5">
+              <img src="${esc(r.avatar)}" class="w-9 h-9 rounded-xl" />
+              <div><div class="text-sm font-bold">${esc(r.username)}</div><div class="text-[10px] text-slate-500">wants to be your friend</div></div>
+            </div>
+            <div class="flex gap-1.5">
+              <button onclick="acceptFriend(${idx})" title="Accept" class="w-8 h-8 rounded-lg bg-emerald-500 text-white text-xs"><i class="fa-solid fa-check"></i></button>
+              <button onclick="declineFriend(${idx})" title="Decline" class="w-8 h-8 rounded-lg bg-rose-500/20 text-rose-500 text-xs"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+          </div>`).join('');
+
+      const outgoingHtml = outgoing.map((r, idx) => `
+          <div class="flex items-center justify-between gap-2 p-2.5 rounded-2xl bg-slate-100/80 dark:bg-slate-800/60">
+            <div class="flex items-center gap-2.5">
+              <img src="${esc(r.avatar)}" class="w-9 h-9 rounded-xl opacity-70" />
+              <div><div class="text-sm font-bold">${esc(r.username)}</div><div class="text-[10px] text-amber-500">Request sent</div></div>
+            </div>
+            <button onclick="cancelRequest(${idx})" class="px-2.5 h-8 rounded-lg bg-slate-500/20 text-slate-600 dark:text-slate-300 text-xs font-semibold">Cancel</button>
+          </div>`).join('');
+
+      document.getElementById('friendRequestsList').innerHTML =
+        (incomingHtml + outgoingHtml) || `<p class="text-xs text-slate-500">No pending requests.</p>`;
+
+      document.getElementById('friendsListContainer').innerHTML = friends.length === 0
+        ? `<p class="text-xs text-slate-500">No friends yet. Send a request above.</p>`
+        : friends.map(f => {
+          const live = getFriendPresence(f);
+          const game = live?.game || '';
+          const roomCode = live?.room || '';
+          const inGameRoom = !!(live && game && game !== 'home' && roomCode);
+          const inGameLobby = !!(live && game && game !== 'home' && !roomCode);
+          const status = !live
+            ? 'Offline'
+            : inGameRoom
+              ? `In ${friendGameLabel(game)} lobby · Room ${roomCode}`
+              : inGameLobby
+                ? `In ${friendGameLabel(game)} · Not in a room`
+                : 'Online · GameX Lobby';
+          const joinButton = inGameRoom
+            ? `<button onclick="joinFriendLobby('${encodeURIComponent(game)}','${encodeURIComponent(roomCode)}')" class="px-3 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold transition">Join Lobby</button>`
+            : '';
+          return `
+          <div class="flex items-center justify-between gap-3 p-3 rounded-2xl bg-slate-100/80 dark:bg-slate-800/60">
+            <div class="flex items-center gap-3 min-w-0">
+              <img src="${esc(f.avatar)}" class="w-10 h-10 rounded-xl" />
+              <div class="min-w-0">
+                <div class="text-sm font-bold truncate">${esc(f.username)}</div>
+                <div class="text-[11px] ${live ? 'text-emerald-500' : 'text-slate-400'} truncate">${esc(status)}</div>
+              </div>
+            </div>
+            ${joinButton}
+          </div>`;
+        }).join('');
+    }
+
+    function renderFriendsPage() {
+      paintFriends();
+      refreshFriends();
+    }
+
+    async function sendFriendRequest(e) {
+      e.preventDefault();
+      const input = document.getElementById('addFriendInput');
+      const name = input.value.trim();
+      if (!name) return;
+      if (!currentUser || currentUser.isGuest) { showToast('Sign in to send friend requests.', 'error'); return; }
+      if (!sb) { showToast('Online friends are not connected. Check the Supabase settings.', 'error'); return; }
+
+      const me = myName(), key = name.toLowerCase();
+      if (key === me.toLowerCase()) { showToast("You can't send a request to yourself.", 'error'); return; }
+
+      const { data: target, error } = await sb.from('gamex_profiles').select('username, avatar').eq('username_lc', key).maybeSingle();
+      if (error) { showToast(`Could not search players: ${error.message}`, 'error'); return; }
+      if (!target) { showToast(`No player named "${name}" was found.`, 'error'); return; }
+      if (cloud.friends.some(f => f.username.toLowerCase() === key)) { showToast(`${target.username} is already your friend.`, 'info'); return; }
+      if (cloud.outgoing.some(r => r.username.toLowerCase() === key)) { showToast('You already sent a request to this player.', 'info'); return; }
+      if (cloud.incoming.some(r => r.username.toLowerCase() === key)) { showToast(`${target.username} already sent you a request. Accept it below.`, 'info'); return; }
+
+      const { error: sendErr } = await sb.from('gamex_friend_requests').insert({
+        from_username: me, from_avatar: currentUser.avatar,
+        to_username: target.username, to_avatar: target.avatar
+      });
+      if (sendErr) {
+        showToast(sendErr.code === '23505' ? 'You already sent a request to this player.' : `Could not send request: ${sendErr.message}`, 'error');
+        return;
+      }
+      input.value = '';
+      SoundFX.click();
+      showToast(`Friend request sent to ${target.username}!`, 'success');
+      await refreshFriends();
+    }
+
+    async function acceptFriend(idx) {
+      const req = cloud.incoming[idx];
+      if (!req || !friendsOnline()) return;
+      const me = myName();
+      const { error } = await sb.from('gamex_friendships').upsert([
+        { owner_username: me, friend_username: req.username, friend_avatar: req.avatar },
+        { owner_username: req.username, friend_username: me, friend_avatar: currentUser.avatar }
+      ], { onConflict: 'owner_username,friend_username' });
+      if (error) { showToast(`Could not accept: ${error.message}`, 'error'); return; }
+      await sb.from('gamex_friend_requests').delete().eq('id', req.id);
+      SoundFX.win();
+      showToast(`${req.username} is now your friend!`, 'success');
+      await refreshFriends();
+    }
+
+    async function removeRequest(id) {
+      const { error } = await sb.from('gamex_friend_requests').delete().eq('id', id);
+      if (error) { showToast(`Could not update the request: ${error.message}`, 'error'); return; }
+      SoundFX.click();
+      await refreshFriends();
+    }
+
+    function declineFriend(idx) { const r = cloud.incoming[idx]; if (r) removeRequest(r.id); }
+    function cancelRequest(idx) { const r = cloud.outgoing[idx]; if (r) removeRequest(r.id); }
+
+    /* ---------------------- PROFILE PAGE ---------------------- */
+    function renderProfilePage() {
+      if (!currentUser) return;
+      document.getElementById('profilePageAvatar').src = currentUser.avatar;
+      document.getElementById('profilePageUsername').textContent = currentUser.username;
+      document.getElementById('profilePageEmail').textContent = currentUser.email;
+      document.getElementById('profilePageRoleBadge').textContent = currentUser.isGuest ? 'Temporary Guest' : 'Verified Member';
+      document.getElementById('editUsername').value = currentUser.username;
+      document.getElementById('editDob').value = currentUser.dob || '';
+      document.getElementById('editUsername').disabled = currentUser.isGuest;
+      document.getElementById('editDob').disabled = currentUser.isGuest;
+      document.getElementById('saveProfileBtn').classList.toggle('hidden', currentUser.isGuest);
+      document.getElementById('profileUploadBtn').classList.toggle('hidden', currentUser.isGuest);
+      document.getElementById('statsGuestTag').classList.toggle('hidden', !currentUser.isGuest);
+      document.getElementById('achGuestTag').classList.toggle('hidden', !currentUser.isGuest);
+
+      const s = currentUser.stats || { plays: 0, wins: 0, highScore: 0 };
+      document.getElementById('statsGrid').innerHTML = [
+        { label: 'Games Played', value: s.plays, icon: 'fa-gamepad text-violet-500' },
+        { label: 'Wins', value: s.wins, icon: 'fa-trophy text-amber-500' },
+        { label: 'High Score', value: s.highScore, icon: 'fa-bolt text-cyan-500' },
+        { label: 'Rank', value: currentUser.isGuest ? 'Guest' : 'Pro II', icon: 'fa-shield text-emerald-500' }
+      ].map(item => `
+        <div class="p-3.5 rounded-2xl bg-slate-100/80 dark:bg-slate-800/60">
+          <div class="text-xs text-slate-500 flex items-center gap-1.5"><i class="fa-solid ${item.icon}"></i> ${item.label}</div>
+          <div class="font-display text-2xl font-bold mt-1">${item.value}</div>
+        </div>
+      `).join('');
+
+      document.getElementById('achievementsGrid').innerHTML = [
+        { name: 'First Victory', icon: 'fa-medal', unlocked: !currentUser.isGuest && s.wins >= 1 },
+        { name: 'Sharpshooter', icon: 'fa-crosshairs', unlocked: !currentUser.isGuest && s.highScore >= 100 },
+        { name: 'Squad Leader', icon: 'fa-users', unlocked: !currentUser.isGuest },
+        { name: 'Night Gamer', icon: 'fa-moon', unlocked: !currentUser.isGuest && s.plays >= 3 }
+      ].map(a => `
+        <div class="p-3 rounded-2xl border ${a.unlocked ? 'bg-violet-500/10 border-violet-500/30' : 'bg-slate-100/40 dark:bg-slate-800/30 border-slate-300/30 dark:border-slate-700/40 opacity-50'} flex items-center gap-2.5">
+          <i class="fa-solid ${a.icon} ${a.unlocked ? 'text-amber-400' : 'text-slate-400'}"></i>
+          <span class="text-xs font-bold">${a.name}</span>
+        </div>
+      `).join('');
+    }
+
+    function saveProfileEdits(e) {
+      e.preventDefault();
+      if (currentUser?.isGuest) return;
+      currentUser.username = document.getElementById('editUsername').value.trim() || currentUser.username;
+      currentUser.dob = document.getElementById('editDob').value;
+      syncCurrentUser();
+      renderProfilePage();
+      showToast('Profile saved!', 'success');
+    }
+
+    function recordGameResult(won = false, score = 0) {
+      if (!currentUser) return;
+      if (!currentUser.stats) currentUser.stats = { plays: 0, wins: 0, highScore: 0 };
+      currentUser.stats.plays += 1;
+      if (won) currentUser.stats.wins += 1;
+      if (score > currentUser.stats.highScore) currentUser.stats.highScore = score;
+      if (!currentUser.isGuest) syncCurrentUser();
+      renderProfilePage();
+    }
+
+    /* ---------------------- VOICE CHAT WIDGET ---------------------- */
+    function toggleVoiceBar() {
+      SoundFX.click();
+      voiceState.open = !voiceState.open;
+      document.getElementById('voiceChatWidget').classList.toggle('hidden', !voiceState.open);
+      renderVoiceParticipants();
+    }
+
+    function renderVoiceParticipants() {
+      const container = document.getElementById('voiceParticipants');
+      if (!container || !currentUser) return;
+      const people = [
+        { name: currentUser.username, avatar: currentUser.avatar, speaking: !voiceState.muted },
+        { name: 'PixelQueen', avatar: AVATAR_PRESETS[3], speaking: true },
+        { name: 'TurboFox', avatar: AVATAR_PRESETS[4], speaking: false }
+      ];
+      container.innerHTML = people.map(p => `
+        <div class="flex flex-col items-center gap-1 shrink-0 w-14">
+          <div class="relative">
+            <img src="${p.avatar}" class="w-10 h-10 rounded-full object-cover border-2 ${p.speaking ? 'border-emerald-400 speaking-ring' : 'border-slate-500/40'}" />
+          </div>
+          <span class="text-[10px] truncate w-full text-center font-medium">${p.name}</span>
+        </div>
+      `).join('');
+    }
+
+    function toggleMic() {
+      voiceState.muted = !voiceState.muted;
+      SoundFX.click();
+      const btn = document.getElementById('micToggleBtn');
+      btn.className = voiceState.muted
+        ? 'flex-1 py-2 rounded-xl bg-rose-500/20 text-rose-500 text-xs font-bold flex items-center justify-center gap-1.5 transition'
+        : 'flex-1 py-2 rounded-xl bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-bold flex items-center justify-center gap-1.5 transition';
+      btn.innerHTML = voiceState.muted ? '<i class="fa-solid fa-microphone-slash"></i> <span>Muted</span>' : '<i class="fa-solid fa-microphone"></i> <span>Unmuted</span>';
+      renderVoiceParticipants();
+    }
+
+    function toggleDeafen() {
+      voiceState.deafened = !voiceState.deafened;
+      SoundFX.click();
+      const btn = document.getElementById('deafenToggleBtn');
+      btn.className = voiceState.deafened
+        ? 'flex-1 py-2 rounded-xl bg-rose-500/20 text-rose-500 text-xs font-bold flex items-center justify-center gap-1.5 transition'
+        : 'flex-1 py-2 rounded-xl bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold flex items-center justify-center gap-1.5 transition';
+      btn.innerHTML = voiceState.deafened ? '<i class="fa-solid fa-volume-xmark"></i> <span>Deafened</span>' : '<i class="fa-solid fa-headphones"></i> <span>Audio On</span>';
+    }
+
+    /* ---------------------- ANIMATED BACKGROUND PARTICLES ---------------------- */
+    function initBgParticles() {
+      const canvas = document.getElementById('bgParticles');
+      const ctx = canvas.getContext('2d');
+      let w, h, particles = [];
+      const resize = () => {
+        w = canvas.width = window.innerWidth;
+        h = canvas.height = window.innerHeight;
+        particles = Array.from({ length: 42 }, () => ({
+          x: Math.random() * w, y: Math.random() * h,
+          vx: (Math.random() - 0.5) * 0.4, vy: (Math.random() - 0.5) * 0.4,
+          r: 1.5 + Math.random() * 2.2
+        }));
+      };
+      window.addEventListener('resize', resize);
+      resize();
+      const tick = () => {
+        ctx.clearRect(0, 0, w, h);
+        const isDark = document.documentElement.classList.contains('dark');
+        ctx.fillStyle = isDark ? 'rgba(139, 92, 246, 0.55)' : 'rgba(79, 70, 229, 0.32)';
+        particles.forEach(p => {
+          p.x += p.vx; p.y += p.vy;
+          if (p.x < 0 || p.x > w) p.vx *= -1;
+          if (p.y < 0 || p.y > h) p.vy *= -1;
+          ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+        });
+        requestAnimationFrame(tick);
+      };
+      tick();
+    }
+
+    /* ---------------------- INITIALIZATION ---------------------- */
+    window.addEventListener('DOMContentLoaded', () => {
+      const savedTheme = localStorage.getItem('gamex_theme');
+      if (savedTheme === 'light') {
+        document.documentElement.classList.remove('dark');
+      }
+      initBgParticles();
+
+      const savedSession = loadStorage('gamex_session', null);
+      if (savedSession) {
+        currentUser = savedSession;
+        enterDashboard();
+      }
+
+      // Pick up the Google session after the redirect back from Google
+      if (sb) {
+        sb.auth.getSession().then(({ data }) => {
+          if (data && data.session && !currentUser) applyGoogleSession(data.session);
+        });
+        sb.auth.onAuthStateChange((event, session) => {
+          if (event === 'SIGNED_IN' && session && !currentUser) applyGoogleSession(session);
+        });
+      }
+    });
+  </script>
+<script src="gamex-hub.js" data-game="home"></script>
+</body>
+</html>

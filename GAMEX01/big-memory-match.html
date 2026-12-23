@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Big Memory Match — GameX</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'], display: ['Space Grotesk', 'sans-serif'] },
+          colors: { brand: { violet: '#7c3aed', cyan: '#06b6d4', indigo: '#4f46e5', neon: '#a855f7' } }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body { font-family: 'Inter', sans-serif; overflow-x: hidden; -webkit-tap-highlight-color: transparent; }
+    .font-display { font-family: 'Space Grotesk', sans-serif; }
+
+    .glass { background: rgba(255,255,255,0.72); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid rgba(255,255,255,0.5); }
+    .dark .glass { background: rgba(15,23,42,0.72); border: 1px solid rgba(148,163,184,0.14); }
+
+    .cyber-grid {
+      background-image: linear-gradient(to right, rgba(99,102,241,0.08) 1px, transparent 1px), linear-gradient(to bottom, rgba(99,102,241,0.08) 1px, transparent 1px);
+      background-size: 44px 44px;
+    }
+    .dark .cyber-grid {
+      background-image: linear-gradient(to right, rgba(139,92,246,0.1) 1px, transparent 1px), linear-gradient(to bottom, rgba(6,182,212,0.08) 1px, transparent 1px);
+    }
+
+    .neon-glow { box-shadow: 0 0 24px rgba(124,58,237,0.35), 0 0 48px rgba(6,182,212,0.18); }
+    .neon-btn { background: linear-gradient(135deg,#7c3aed 0%,#4f46e5 50%,#06b6d4 100%); background-size: 200% 200%; transition: all .3s ease; }
+    .neon-btn:hover:not(:disabled) { background-position: right center; transform: translateY(-1px); box-shadow: 0 8px 25px rgba(124,58,237,0.42); }
+    .neon-btn:disabled { opacity: .45; cursor: not-allowed; }
+
+    @keyframes fadeSlideUp { from{opacity:0;transform:translateY(14px)} to{opacity:1;transform:translateY(0)} }
+    .fade-in-up { animation: fadeSlideUp .35s ease-out forwards; }
+    @keyframes floatSlow { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-8px)} }
+    .animate-float { animation: floatSlow 5s ease-in-out infinite; }
+    @keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-4px)} 75%{transform:translateX(4px)} }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148,163,184,.35); border-radius: 9999px; }
+
+    .opt {
+      padding: 10px 14px; border-radius: 14px; font-size: 13px; font-weight: 700; transition: all .18s ease;
+      background: rgba(148,163,184,.14); border: 1.5px solid rgba(148,163,184,.25); color: inherit; cursor: pointer;
+    }
+    .opt:hover { transform: translateY(-1px); border-color: #8b5cf6; }
+    .opt.sel { background: linear-gradient(135deg,#7c3aed,#4f46e5); color: #fff; border-color: transparent; box-shadow: 0 8px 20px rgba(124,58,237,.4); }
+
+    .player-card { transition: all .2s ease; border: 2px solid transparent; }
+    .player-card.active { border-color: #8b5cf6; box-shadow: 0 8px 22px rgba(124,58,237,.35); transform: translateY(-2px); }
+    .dark .player-card.active { border-color: #22d3ee; box-shadow: 0 8px 22px rgba(6,182,212,.3); }
+
+    /* Board */
+    #board {
+      display: grid; gap: 8px; margin: 0 auto;
+      width: min(92vw, 560px); padding: 12px; border-radius: 26px;
+      background: linear-gradient(135deg, rgba(124,58,237,.3), rgba(6,182,212,.25));
+    }
+    .mm-card { perspective: 900px; aspect-ratio: 1 / 1; background: none; border: 0; padding: 0; cursor: pointer; min-width: 0; }
+    .mm-card:disabled { cursor: default; }
+    .mm-inner { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform .45s ease; }
+    .mm-card.open .mm-inner { transform: rotateY(180deg); }
+    .mm-face {
+      position: absolute; inset: 0; border-radius: 14px; backface-visibility: hidden; -webkit-backface-visibility: hidden;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .mm-back {
+      background: linear-gradient(135deg,#7c3aed,#4f46e5 50%,#06b6d4);
+      border: 2px solid rgba(255,255,255,.25); color: rgba(255,255,255,.85);
+      font-size: clamp(14px, 3.2vw, 26px); box-shadow: 0 4px 0 rgba(0,0,0,.25);
+    }
+    .mm-front {
+      transform: rotateY(180deg); background: #ffffff; border: 2px solid rgba(148,163,184,.4);
+      font-size: clamp(18px, 4.6vw, 36px); box-shadow: 0 4px 0 rgba(0,0,0,.18);
+    }
+    .dark .mm-front { background: #0f172a; border-color: rgba(148,163,184,.25); }
+    .mm-card.matched .mm-front { border-color: #22d3ee; box-shadow: 0 0 18px rgba(34,211,238,.7); }
+    .mm-card.miss .mm-inner { animation: shake .3s ease; }
+    .mm-card:not(.open):hover:not(:disabled) .mm-back { filter: brightness(1.12); }
+
+    .modal-back { position: fixed; inset: 0; z-index: 80; background: rgba(2,6,23,.72); backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; padding: 16px; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-[#070b14] dark:text-slate-100 transition-colors duration-300 min-h-screen">
+
+  <div id="toastContainer" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 max-w-xs w-full pointer-events-none px-2"></div>
+
+  <!-- HEADER -->
+  <header class="relative z-20 w-full max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+    <div class="flex items-center gap-3 min-w-0">
+      <a href="index.html" class="p-2.5 rounded-xl glass hover:scale-105 transition shrink-0" title="Back to GameX Lobby">
+        <i class="fa-solid fa-arrow-left text-violet-500 dark:text-cyan-400"></i>
+      </a>
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-violet-600 via-indigo-600 to-cyan-500 flex items-center justify-center shadow-lg shadow-violet-500/30 shrink-0">
+          <svg class="w-6 h-6 text-white" viewBox="0 0 32 32" fill="none">
+            <path d="M8 9L14 16L8 23" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M24 9L18 16L24 23" stroke="#67e8f9" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="16" cy="16" r="2.2" fill="white"/>
+          </svg>
+        </div>
+        <span class="font-display font-bold text-xl sm:text-2xl tracking-tight truncate">Game<span class="text-transparent bg-clip-text bg-gradient-to-r from-violet-500 to-cyan-400">X</span>
+          <span class="text-slate-400 font-medium mx-1">/</span> Memory</span>
+      </div>
+    </div>
+    <div class="flex items-center gap-2 shrink-0">
+      <span id="guestBadge" class="hidden px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-500 text-[11px] font-bold">Guest</span>
+      <button id="roomChip" onclick="copyRoomCode()" class="hidden px-3 py-2 rounded-xl bg-violet-500/15 text-violet-600 dark:text-violet-300 font-mono font-bold text-xs hover:bg-violet-500/25 transition items-center gap-2" title="Copy room code">
+        <span id="roomChipCode">GMX-000</span> <i class="fa-regular fa-copy"></i>
+      </button>
+      <button onclick="toggleSound()" class="sound-toggle-btn p-2.5 rounded-xl glass hover:scale-105 transition" title="Toggle Sound FX">
+        <i class="fa-solid fa-volume-high text-violet-500"></i>
+      </button>
+      <button onclick="toggleTheme()" class="theme-toggle-btn p-2.5 rounded-xl glass hover:scale-105 transition" title="Toggle Light/Dark Theme">
+        <i class="fa-solid fa-moon text-indigo-500 dark:text-cyan-400"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- ================= SETUP SCREEN ================= -->
+  <section id="setupScreen" class="relative z-10 cyber-grid min-h-[calc(100vh-72px)] px-4 sm:px-6 py-6">
+    <div class="max-w-md mx-auto glass rounded-3xl p-6 sm:p-7 space-y-6 neon-glow fade-in-up">
+      <div class="text-center space-y-1">
+        <div class="font-display text-4xl sm:text-5xl font-bold tracking-tight">
+          <span class="text-violet-600 dark:text-violet-400">Big</span> <span class="text-cyan-600 dark:text-cyan-300">Memory</span>
+        </div>
+        <p class="text-sm text-slate-500 dark:text-slate-400">Flip two cards at a time and find every pair.</p>
+      </div>
+
+      <div class="space-y-2">
+        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Game Mode</h3>
+        <div class="grid grid-cols-2 gap-2.5">
+          <button class="opt text-left" data-mode="solo"><i class="fa-solid fa-user mr-2"></i>Solo<div class="text-[11px] font-medium opacity-75 mt-0.5">Beat the clock</div></button>
+          <button class="opt text-left" data-mode="ai"><i class="fa-solid fa-robot mr-2"></i>vs Computer<div class="text-[11px] font-medium opacity-75 mt-0.5">Who remembers more?</div></button>
+          <button class="opt text-left" data-mode="local"><i class="fa-solid fa-user-group mr-2"></i>Local 2 Player<div class="text-[11px] font-medium opacity-75 mt-0.5">Share one device</div></button>
+          <button class="opt text-left" data-mode="room"><i class="fa-solid fa-door-open mr-2"></i>Online Room<div class="text-[11px] font-medium opacity-75 mt-0.5">Play with friends</div></button>
+        </div>
+      </div>
+
+      <div class="space-y-2">
+        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Board Size</h3>
+        <div class="grid grid-cols-2 gap-2.5">
+          <button class="opt" data-size="4"><i class="fa-solid fa-table-cells mr-1.5"></i>4 × 4 (16 cards)</button>
+          <button class="opt" data-size="6"><i class="fa-solid fa-table-cells-large mr-1.5"></i>6 × 6 (36 cards)</button>
+        </div>
+      </div>
+
+      <div id="aiOptions" class="space-y-2">
+        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Computer Memory</h3>
+        <div class="grid grid-cols-2 gap-2.5">
+          <button class="opt" data-diff="easy"><i class="fa-solid fa-seedling mr-1.5"></i>Forgetful</button>
+          <button class="opt" data-diff="hard"><i class="fa-solid fa-fire mr-1.5"></i>Perfect</button>
+        </div>
+      </div>
+
+      <div id="roomBox" class="hidden space-y-3">
+        <div class="flex gap-2">
+          <input id="roomCodeInput" type="text" maxlength="7" placeholder="GMX-7A9"
+            class="flex-1 min-w-0 px-4 py-2.5 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 text-sm font-mono uppercase outline-none focus:ring-2 focus:ring-violet-500" />
+          <button id="roomJoinBtn" class="px-4 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-semibold text-sm transition">Join</button>
+        </div>
+        <button id="roomCreateBtn" class="w-full py-3 rounded-xl neon-btn text-white font-semibold text-sm"><i class="fa-solid fa-wand-magic-sparkles mr-1.5"></i>Create Room</button>
+        <p class="text-[11px] text-slate-500 dark:text-slate-400">Create a room and send the code to a friend. The first two players take turns; anyone else who joins watches.</p>
+      </div>
+
+      <button id="startBtn" class="w-full py-3.5 rounded-xl neon-btn text-white font-bold text-sm"><i class="fa-solid fa-play mr-2"></i>Start Game</button>
+      <a href="index.html" class="block text-center text-xs font-semibold text-violet-500 dark:text-cyan-400 hover:underline">Back to GameX Lobby</a>
+    </div>
+  </section>
+
+  <!-- ================= GAME SCREEN ================= -->
+  <section id="gameScreen" class="hidden relative z-10 cyber-grid min-h-[calc(100vh-72px)] px-3 sm:px-6 py-4">
+    <div class="max-w-3xl mx-auto space-y-4">
+      <div class="text-center">
+        <span id="modeLabel" class="inline-block text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-md bg-violet-500/10 dark:bg-cyan-500/15 text-violet-600 dark:text-cyan-300">Solo</span>
+      </div>
+
+      <div class="grid grid-cols-3 gap-3">
+        <div id="card0" class="player-card glass rounded-2xl p-3 text-center">
+          <div id="name0" class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">You</div>
+          <div class="text-sm font-semibold">Pairs <span id="score0" class="font-display text-xl">0</span></div>
+          <div class="text-[11px] text-slate-500 dark:text-slate-400">Flips <span id="moves0">0</span></div>
+        </div>
+        <div class="glass rounded-2xl p-3 text-center flex flex-col justify-center">
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Time</div>
+          <div id="timeLabel" class="font-display text-2xl font-bold text-slate-700 dark:text-slate-200">00:00</div>
+        </div>
+        <div id="card1" class="player-card glass rounded-2xl p-3 text-center">
+          <div id="name1" class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Player 2</div>
+          <div class="text-sm font-semibold">Pairs <span id="score1" class="font-display text-xl">0</span></div>
+          <div class="text-[11px] text-slate-500 dark:text-slate-400">Flips <span id="moves1">0</span></div>
+        </div>
+      </div>
+
+      <div id="status" class="text-center font-semibold text-sm min-h-[1.5rem] text-slate-700 dark:text-slate-200"></div>
+
+      <div id="board"></div>
+
+      <div class="grid grid-cols-2 gap-2.5 max-w-md mx-auto">
+        <button id="restartBtn" onclick="restartMatch()" class="py-3 rounded-xl glass font-bold text-sm"><i class="fa-solid fa-shuffle mr-1.5"></i>New Board</button>
+        <button id="menuBtn" onclick="quitToMenu()" class="py-3 rounded-xl glass font-bold text-sm"><i class="fa-solid fa-sliders mr-1.5"></i>Change Mode</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= RESULT MODAL ================= -->
+  <div id="winModal" class="hidden modal-back">
+    <div class="glass rounded-3xl p-7 max-w-sm w-full space-y-4 text-center neon-glow fade-in-up">
+      <div id="resIcon" class="w-20 h-20 mx-auto rounded-3xl flex items-center justify-center text-4xl text-white animate-float">
+        <i id="resIconI" class="fa-solid fa-trophy"></i>
+      </div>
+      <div>
+        <div id="resKicker" class="text-xs font-bold uppercase tracking-widest text-amber-500">Result</div>
+        <h2 id="resTitle" class="font-display text-3xl font-bold mt-1">Result</h2>
+        <p id="resSub" class="text-sm text-slate-500 dark:text-slate-400 mt-1"></p>
+      </div>
+      <div class="grid grid-cols-2 gap-2.5 pt-1">
+        <button id="winAgainBtn" onclick="restartMatch()" class="py-3 rounded-xl neon-btn text-white font-bold text-sm"><i class="fa-solid fa-shuffle mr-1.5"></i>New Board</button>
+        <button onclick="quitToMenu()" class="py-3 rounded-xl glass font-bold text-sm">Menu</button>
+      </div>
+      <a href="index.html" class="block text-xs font-semibold text-violet-500 dark:text-cyan-400 hover:underline">Back to GameX Lobby</a>
+    </div>
+  </div>
+
+  <script>
+    /* =====================================================================
+     * SUPABASE (same project as the other GameX games; used only for Online Room)
+     * ===================================================================== */
+    const SUPABASE_CONFIG = {
+      url: "https://kzojsfcfxcoramooaqrp.supabase.co",
+      anonKey: "sb_publishable_dJi129jroOXLguznI5WjBw_BocbmrqS"
+    };
+    const sb = (window.supabase && SUPABASE_CONFIG.url && SUPABASE_CONFIG.anonKey)
+      ? window.supabase.createClient(SUPABASE_CONFIG.url, SUPABASE_CONFIG.anonKey, { realtime: { params: { eventsPerSecond: 20 } } })
+      : null;
+
+    /* ---------------------- CONSTANTS ---------------------- */
+    const $ = id => document.getElementById(id);
+    const ICONS = ['fa-bolt','fa-star','fa-heart','fa-gem','fa-moon','fa-sun','fa-leaf','fa-rocket','fa-ghost','fa-fire','fa-cloud','fa-snowflake','fa-anchor','fa-bell','fa-cat','fa-dog','fa-fish','fa-robot'];
+    const COLORS = ['#f59e0b','#fbbf24','#f472b6','#a78bfa','#60a5fa','#facc15','#34d399','#f87171','#c4b5fd','#fb923c','#38bdf8','#67e8f9','#2dd4bf','#fde047','#fb7185','#a3e635','#818cf8','#22d3ee'];
+    const FLIP_BACK_MS = 850;     // how long mismatched cards stay visible
+    const AI_DELAY_MS = 700;      // pause before each computer flip
+    const GOLD = 'linear-gradient(135deg,#fbbf24,#f59e0b)';
+    const VIOLET = 'linear-gradient(135deg,#7c3aed,#06b6d4)';
+    const SLATE = 'linear-gradient(135deg,#64748b,#334155)';
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    function loadStorage(key, fallback) { try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : fallback; } catch (e) { return fallback; } }
+
+    /* ---------------------- IDENTITY ---------------------- */
+    const params = new URLSearchParams(location.search);
+    const urlRoom = (params.get('room') || '').trim().toUpperCase();
+    const guestParam = ['1', 'true'].includes((params.get('guest') || '').toLowerCase());
+    const storedSession = loadStorage('gamex_session', null);
+    let guestName = sessionStorage.getItem('gamex_memory_guest');
+    if (!guestName) {
+      guestName = `Guest_${Math.floor(1000 + Math.random() * 9000)}`;
+      sessionStorage.setItem('gamex_memory_guest', guestName);
+    }
+    const me = (() => {
+      const isGuest = guestParam || !storedSession || storedSession.isGuest;
+      const name = isGuest ? guestName : (storedSession.username || guestName);
+      return {
+        id: (crypto.randomUUID ? crypto.randomUUID() : 'p' + Date.now() + Math.random().toString(16).slice(2)),
+        name, isGuest
+      };
+    })();
+
+    /* ---------------------- STATE ---------------------- */
+    // mode: solo | ai | local | room        size: 4 or 6 (cards per side)
+    const cfg = { mode: 'solo', size: 4, diff: 'hard' };
+    let G = null;                       // match state (full copy on the authority, a hidden-card view elsewhere)
+    let timers = [], aiPending = false, aiMem = {};
+    let roster = [], channel = null, roomCode = null;
+    let shownRound = -1, builtFor = '';
+    let previewStatus = '';
+
+    /* ---------------------- SOUND ---------------------- */
+    const SoundFX = {
+      enabled: true, ctx: null,
+      tone(freq, dur = 0.12, type = 'sine', vol = 0.08, when = 0) {
+        if (!this.enabled) return;
+        try {
+          this.ctx = this.ctx || new (window.AudioContext || window.webkitAudioContext)();
+          const t0 = this.ctx.currentTime + when;
+          const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+          o.type = type; o.frequency.setValueAtTime(freq, t0);
+          g.gain.setValueAtTime(vol, t0);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+          o.connect(g); g.connect(this.ctx.destination);
+          o.start(t0); o.stop(t0 + dur + 0.02);
+        } catch (e) {}
+      },
+      click() { this.tone(520, 0.06, 'triangle', 0.05); },
+      flip()  { this.tone(640, 0.08, 'sine', 0.06); },
+      match() { [660, 880].forEach((f, i) => this.tone(f, 0.16, 'triangle', 0.08, i * 0.1)); },
+      miss()  { this.tone(260, 0.16, 'sawtooth', 0.04); },
+      win()   { [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.2, 'triangle', 0.09, i * 0.12)); },
+      lose()  { [392, 311].forEach((f, i) => this.tone(f, 0.22, 'sawtooth', 0.05, i * 0.16)); }
+    };
+
+    /* ---------------------- TOAST ---------------------- */
+    function showToast(msg, type = 'info') {
+      const c = $('toastContainer');
+      const t = document.createElement('div');
+      const color = type === 'error' ? 'border-rose-500/50 text-rose-500' : type === 'success' ? 'border-emerald-500/50 text-emerald-600 dark:text-emerald-300' : 'border-violet-500/50 text-violet-600 dark:text-cyan-300';
+      t.className = `glass rounded-xl px-4 py-3 text-sm font-semibold border ${color} pointer-events-auto`;
+      t.textContent = msg;
+      c.appendChild(t);
+      setTimeout(() => { t.style.opacity = '0'; t.style.transition = 'opacity .25s'; setTimeout(() => t.remove(), 250); }, 2600);
+    }
+
+    /* ---------------------- ENGINE (authority) ---------------------- */
+    function buildDeck(pairs) {
+      const picks = [...Array(ICONS.length).keys()].sort(() => Math.random() - 0.5).slice(0, pairs);
+      const cards = [];
+      for (const k of picks) {
+        cards.push({ sym: k, open: false, matched: false });
+        cards.push({ sym: k, open: false, matched: false });
+      }
+      for (let i = cards.length - 1; i > 0; i--) {         // Fisher–Yates shuffle
+        const j = Math.floor(Math.random() * (i + 1));
+        [cards[i], cards[j]] = [cards[j], cards[i]];
+      }
+      return cards;
+    }
+
+    function startMatch(seatsArg) {
+      clearTimers();
+      aiMem = {};
+      $('winModal').classList.add('hidden');
+      const pairs = cfg.size === 4 ? 8 : 18;
+      const round = G ? G.round + 1 : 1;
+      G = {
+        cards: buildDeck(pairs),
+        cols: cfg.size,
+        turn: 0,
+        scores: [0, 0],          // pairs found per seat
+        moves: [0, 0],           // card flips per seat
+        flipped: [],             // indices of face-up unmatched cards this turn
+        locked: false,           // true while two mismatched cards are shown
+        phase: 'play',
+        round,
+        startedAt: Date.now(),
+        endedAt: null,
+        seats: seatsArg || (G ? G.seats : [null, null])
+      };
+      afterChange();
+    }
+
+    // Turn a flip into a card reveal. seat must be the player whose turn it is (solo/local/AI check too).
+    function flipCard(seat, i) {
+      if (!G || G.phase !== 'play' || G.locked) return false;
+      if (cfg.mode !== 'solo' && seat !== G.turn) return false;
+      const c = G.cards[i];
+      if (!c || c.open || c.matched || G.flipped.length >= 2) return false;
+      c.open = true;
+      G.flipped.push(i);
+      G.moves[G.turn]++;
+      if (cfg.diff === 'hard' || Math.random() < 0.6) aiMem[i] = c.sym;   // computer's memory
+      SoundFX.flip();
+      if (G.flipped.length === 2) {
+        G.locked = true;
+        timers.push(setTimeout(resolveFlips, FLIP_BACK_MS));
+      }
+      afterChange();
+      return true;
+    }
+
+    function resolveFlips() {
+      if (!G || G.flipped.length !== 2) return;
+      const [a, b] = G.flipped;
+      const A = G.cards[a], B = G.cards[b];
+      if (A.sym === B.sym) {
+        A.matched = true; B.matched = true;
+        G.scores[G.turn]++;
+        G.flipped = []; G.locked = false;
+        SoundFX.match();
+        if (G.cards.every(c => c.matched)) {
+          G.phase = 'over';
+          G.endedAt = Date.now();
+        }
+        // the player who found a pair keeps the turn
+      } else {
+        A.open = false; B.open = false;
+        G.flipped = []; G.locked = false;
+        if (cfg.mode !== 'solo') G.turn = 1 - G.turn;
+        SoundFX.miss();
+      }
+      afterChange();
+    }
+
+    /* ---------------------- COMPUTER ---------------------- */
+    const isClosed = (i) => !G.cards[i].open && !G.cards[i].matched;
+
+    function randomClosed(exclude) {
+      const all = [];
+      G.cards.forEach((c, i) => { if (isClosed(i) && i !== exclude) all.push(i); });
+      const unknown = all.filter(i => aiMem[i] === undefined);
+      const pool = unknown.length ? unknown : all;
+      return pool.length ? pool[Math.floor(Math.random() * pool.length)] : null;
+    }
+
+    function aiStep() {
+      aiPending = false;
+      if (cfg.mode !== 'ai' || !G || G.phase !== 'play' || G.turn !== 1 || G.locked) return;
+      const known = Object.keys(aiMem).map(Number).filter(i => isClosed(i));
+      let pick = null;
+      if (G.flipped.length === 1) {
+        const f = G.flipped[0], s = G.cards[f].sym;
+        const match = known.find(i => aiMem[i] === s && i !== f);
+        pick = match !== undefined ? match : randomClosed(f);
+      } else {
+        const bySym = {};
+        for (const i of known) (bySym[aiMem[i]] = bySym[aiMem[i]] || []).push(i);
+        const pair = Object.values(bySym).find(list => list.length >= 2);
+        pick = pair ? pair[0] : randomClosed(null);
+      }
+      if (pick === null || pick === undefined) return;
+      flipCard(1, pick);
+    }
+
+    function scheduleAi() {
+      if (cfg.mode !== 'ai' || aiPending || !G || G.phase !== 'play' || G.turn !== 1 || G.locked) return;
+      aiPending = true;
+      timers.push(setTimeout(aiStep, AI_DELAY_MS));
+    }
+
+    /* ---------------------- ROOM ---------------------- */
+    function generateRoomCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = 'GMX-';
+      for (let i = 0; i < 3; i++) code += chars[Math.floor(Math.random() * chars.length)];
+      return code;
+    }
+    function sendEvent(payload) {
+      if (channel) channel.send({ type: 'broadcast', event: 'memory', payload });
+    }
+    // Everyone gets the board, but face-down symbols are withheld so nobody can peek.
+    function viewOf(g) {
+      return {
+        ...g,
+        cards: g.cards.map(c => ({ sym: (c.open || c.matched) ? c.sym : null, open: c.open, matched: c.matched }))
+      };
+    }
+    function broadcastState() {
+      if (G) sendEvent({ t: 'state', g: viewOf(G) });
+    }
+    function onRemote(msg) {
+      if (!msg) return;
+      if (msg.t === 'state') {
+        if (!isHost()) applyRemoteState(msg.g);
+      } else if (msg.t === 'flip') {
+        if (isHost() && G) {
+          const seat = G.seats.indexOf(msg.from);
+          if (seat >= 0) flipCard(seat, msg.i);
+        }
+      }
+    }
+    function applyRemoteState(v) {
+      const roundChanged = !G || v.round !== G.round;
+      G = v;
+      if (roundChanged) { clearTimers(); $('winModal').classList.add('hidden'); }
+      renderAll();
+      if (G.phase === 'over' && shownRound !== G.round) showResult();
+    }
+
+    function leaveRoom() {
+      if (channel && sb) { try { sb.removeChannel(channel); } catch (e) {} }
+      channel = null; roomCode = null; roster = []; G = null;
+      updateRoomChip();
+    }
+    function updateRoomChip() {
+      const chip = $('roomChip');
+      if (cfg.mode === 'room' && roomCode) {
+        $('roomChipCode').textContent = roomCode;
+        chip.classList.remove('hidden'); chip.classList.add('flex');
+      } else {
+        chip.classList.add('hidden'); chip.classList.remove('flex');
+      }
+    }
+    function copyRoomCode() {
+      if (!roomCode) return;
+      const done = () => showToast('Room code copied!', 'success');
+      if (navigator.clipboard) navigator.clipboard.writeText(roomCode).then(done).catch(() => showToast(`Room code: ${roomCode}`, 'info'));
+      else showToast(`Room code: ${roomCode}`, 'info');
+    }
+
+    async function joinRoom(code) {
+      if (!sb) { showToast('Online play needs an internet connection (Supabase did not load).', 'error'); return; }
+      leaveRoom();
+      cfg.mode = 'room';
+      roomCode = code;
+      G = null; builtFor = '';
+      $('roomCodeInput').value = code;
+
+      const ch = sb.channel(`memory:${code}`, { config: { broadcast: { self: false }, presence: { key: me.id } } });
+      channel = ch;
+      ch.on('presence', { event: 'sync' }, onPresence);
+      ch.on('broadcast', { event: 'memory' }, ({ payload }) => onRemote(payload));
+      ch.subscribe(async status => {
+        if (status === 'SUBSCRIBED') {
+          await ch.track({ id: me.id, name: me.name, ts: Date.now() });
+          updateRoomChip();
+          showGameScreen();
+          showToast(`Joined room ${code}`, 'success');
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          showToast('Could not connect to the room. Check your connection.', 'error');
+        }
+      });
+    }
+
+    function onPresence() {
+      if (!channel) return;
+      const st = channel.presenceState();
+      roster = Object.values(st).map(arr => arr[0]).filter(Boolean).sort((a, b) => a.ts - b.ts);
+      if (isHost()) {
+        const seatsNow = [roster[0] ? roster[0].id : null, roster[1] ? roster[1].id : null];
+        const changed = !G || G.seats[0] !== seatsNow[0] || G.seats[1] !== seatsNow[1];
+        if (changed) startMatch(seatsNow);
+        else broadcastState();
+      }
+      renderAll();
+    }
+    function isHost() { return roster.length > 0 && roster[0].id === me.id; }
+    function mySeat() {
+      if (cfg.mode !== 'room' || !G) return -1;
+      return G.seats.indexOf(me.id);
+    }
+
+    /* ---------------------- FLOW ---------------------- */
+    function clearTimers() {
+      timers.forEach(clearTimeout);
+      timers = [];
+      aiPending = false;
+    }
+    function afterChange() {
+      renderAll();
+      if (G.phase === 'over' && shownRound !== G.round) showResult();
+      if (cfg.mode === 'room') {
+        if (isHost()) broadcastState();
+      } else {
+        scheduleAi();
+      }
+    }
+
+    function canAct() {
+      if (!G || G.phase !== 'play' || G.locked) return false;
+      if (cfg.mode === 'solo' || cfg.mode === 'local') return true;
+      if (cfg.mode === 'ai') return G.turn === 0;
+      return !!G.seats[1] && mySeat() === G.turn;
+    }
+
+    function onCardClick(i) {
+      if (!canAct()) return;
+      const c = G.cards[i];
+      if (!c || c.open || c.matched) return;
+      if (cfg.mode === 'room' && !isHost()) {
+        sendEvent({ t: 'flip', from: me.id, i });
+        return;
+      }
+      const seat = cfg.mode === 'room' ? mySeat() : G.turn;
+      flipCard(seat, i);
+    }
+
+    function seatName(i) {
+      if (cfg.mode === 'room') {
+        const id = G && G.seats[i];
+        if (!id) return 'Waiting…';
+        if (id === me.id) return 'You';
+        const p = roster.find(r => r.id === id);
+        return p ? p.name : 'Player';
+      }
+      if (cfg.mode === 'ai') return i === 0 ? 'You' : 'Computer';
+      if (cfg.mode === 'solo') return 'You';
+      return `Player ${i + 1}`;
+    }
+
+    /* ---------------------- RESULT ---------------------- */
+    function outcome() {
+      const secs = Math.round(((G.endedAt || Date.now()) - G.startedAt) / 1000);
+      const time = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+      if (cfg.mode === 'solo') {
+        return { title: 'Board cleared!', kicker: 'Finished', icon: 'fa-trophy', bg: GOLD, sub: `Time ${time} · ${G.moves[0]} flips` };
+      }
+      const a = G.scores[0], b = G.scores[1];
+      const mine = cfg.mode === 'ai' ? 0 : (cfg.mode === 'room' ? mySeat() : -1);
+      const sub = `Pairs ${Math.max(a, b)} – ${Math.min(a, b)} · ${time}`;
+      if (a === b) return { title: "It's a draw", kicker: 'Draw', icon: 'fa-handshake', bg: SLATE, sub };
+      const w = a > b ? 0 : 1;
+      const name = seatName(w);
+      if (mine === -1) return { title: `${name} wins!`, kicker: 'Winner', icon: 'fa-trophy', bg: GOLD, sub };
+      if (mine === w) return { title: 'You win!', kicker: 'Victory', icon: 'fa-trophy', bg: GOLD, sub };
+      return { title: `${name} wins`, kicker: 'Defeat', icon: cfg.mode === 'ai' ? 'fa-robot' : 'fa-flag', bg: VIOLET, sub };
+    }
+
+    function showResult() {
+      shownRound = G.round;
+      const o = outcome();
+      if (o.kicker === 'Victory' || o.kicker === 'Winner' || o.kicker === 'Finished') SoundFX.win();
+      else if (o.kicker === 'Defeat') SoundFX.lose();
+      setTimeout(() => {
+        $('resKicker').textContent = o.kicker;
+        $('resTitle').textContent = o.title;
+        $('resSub').textContent = o.sub;
+        $('resIcon').style.background = o.bg;
+        $('resIconI').className = `fa-solid ${o.icon}`;
+        $('winModal').classList.remove('hidden');
+      }, 600);
+    }
+
+    /* ---------------------- RENDERING ---------------------- */
+    function buildBoard() {
+      const board = $('board');
+      board.innerHTML = '';
+      board.style.gridTemplateColumns = `repeat(${G.cols}, minmax(0, 1fr))`;
+      G.cards.forEach((_, i) => {
+        const btn = document.createElement('button');
+        btn.className = 'mm-card';
+        btn.dataset.i = i;
+        btn.setAttribute('aria-label', `Card ${i + 1}`);
+        btn.innerHTML = `<div class="mm-inner">
+          <div class="mm-face mm-back"><i class="fa-solid fa-question"></i></div>
+          <div class="mm-face mm-front"><i class="fa-solid"></i></div>
+        </div>`;
+        board.appendChild(btn);
+      });
+    }
+
+    function renderBoard() {
+      const key = `${G.round}:${G.cards.length}:${G.cols}`;
+      if (builtFor !== key) { buildBoard(); builtFor = key; }
+      const interactive = canAct();
+      document.querySelectorAll('.mm-card').forEach((btn, i) => {
+        const c = G.cards[i];
+        const showing = c.open || c.matched;
+        btn.classList.toggle('open', showing);
+        btn.classList.toggle('matched', c.matched);
+        const front = btn.querySelector('.mm-front i');
+        if (showing && c.sym !== null) {
+          front.className = `fa-solid ${ICONS[c.sym]}`;
+          front.style.color = COLORS[c.sym];
+        } else {
+          front.className = 'fa-solid';
+        }
+        btn.disabled = !interactive || showing;
+      });
+    }
+
+    function renderHud() {
+      const solo = cfg.mode === 'solo';
+      $('card1').classList.toggle('hidden', solo);
+      $('card0').classList.toggle('active', !!G && !solo && G.phase === 'play' && G.turn === 0);
+      $('card1').classList.toggle('active', !!G && !solo && G.phase === 'play' && G.turn === 1);
+      $('name0').textContent = G ? seatName(0) : 'You';
+      $('name1').textContent = G ? seatName(1) : 'Player 2';
+      $('score0').textContent = G ? G.scores[0] : 0;
+      $('score1').textContent = G ? G.scores[1] : 0;
+      $('moves0').textContent = G ? G.moves[0] : 0;
+      $('moves1').textContent = G ? G.moves[1] : 0;
+      $('modeLabel').textContent = cfg.mode === 'room' ? `Room ${roomCode || ''} · ${G ? G.cols : cfg.size}×${G ? G.cols : cfg.size}`
+        : cfg.mode === 'ai' ? `vs Computer · ${cfg.diff === 'hard' ? 'Perfect' : 'Forgetful'} · ${cfg.size}×${cfg.size}`
+        : cfg.mode === 'local' ? `Local 2 Player · ${cfg.size}×${cfg.size}`
+        : `Solo · ${cfg.size}×${cfg.size}`;
+
+      let text;
+      if (!G) text = 'Connecting…';
+      else if (G.phase === 'over') text = outcome().title;
+      else if (cfg.mode === 'room' && !G.seats[1]) text = 'Waiting for a friend to join… share the room code';
+      else if (G.locked) text = 'Checking…';
+      else if (solo) text = 'Find all the pairs';
+      else if (canAct()) text = 'Your turn — flip two cards';
+      else if (cfg.mode === 'ai' && G.turn === 1) text = 'Computer is thinking…';
+      else text = `${seatName(G.turn)}'s turn`;
+      $('status').textContent = text;
+    }
+
+    function renderButtons() {
+      const room = cfg.mode === 'room';
+      $('restartBtn').classList.toggle('hidden', room && !isHost());
+      $('winAgainBtn').classList.toggle('hidden', room && !isHost());
+      $('menuBtn').innerHTML = room
+        ? '<i class="fa-solid fa-right-from-bracket mr-1.5"></i>Leave Room'
+        : '<i class="fa-solid fa-sliders mr-1.5"></i>Change Mode';
+    }
+
+    function renderAll() {
+      if (!G) { renderHud(); renderButtons(); return; }
+      renderBoard();
+      renderHud();
+      renderButtons();
+    }
+
+    function updateTime() {
+      if (!G || !G.startedAt) { $('timeLabel').textContent = '00:00'; return; }
+      const end = G.endedAt || Date.now();
+      const secs = Math.max(0, Math.floor((end - G.startedAt) / 1000));
+      $('timeLabel').textContent = `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`;
+    }
+
+    /* ---------------------- MATCH CONTROLS ---------------------- */
+    function restartMatch() {
+      if (cfg.mode === 'room' && !isHost()) return;
+      SoundFX.click();
+      startMatch();
+    }
+
+    function quitToMenu() {
+      SoundFX.click();
+      clearTimers();
+      $('winModal').classList.add('hidden');
+      $('gameScreen').classList.add('hidden');
+      $('setupScreen').classList.remove('hidden');
+      if (cfg.mode === 'room') leaveRoom();
+      syncSetupUI();
+    }
+
+    function showGameScreen() {
+      $('setupScreen').classList.add('hidden');
+      $('gameScreen').classList.remove('hidden');
+      renderAll();
+    }
+
+    $('board').addEventListener('click', e => {
+      const el = e.target.closest('.mm-card');
+      if (el) onCardClick(parseInt(el.dataset.i, 10));
+    });
+
+    /* ---------------------- SETUP ---------------------- */
+    function syncSetupUI() {
+      document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('sel', b.dataset.mode === cfg.mode));
+      document.querySelectorAll('[data-size]').forEach(b => b.classList.toggle('sel', Number(b.dataset.size) === cfg.size));
+      document.querySelectorAll('[data-diff]').forEach(b => b.classList.toggle('sel', b.dataset.diff === cfg.diff));
+      $('aiOptions').classList.toggle('hidden', cfg.mode !== 'ai');
+      $('roomBox').classList.toggle('hidden', cfg.mode !== 'room');
+      $('startBtn').classList.toggle('hidden', cfg.mode === 'room');
+    }
+    document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => {
+      SoundFX.click(); cfg.mode = b.dataset.mode; syncSetupUI();
+    }));
+    document.querySelectorAll('[data-size]').forEach(b => b.addEventListener('click', () => {
+      SoundFX.click(); cfg.size = Number(b.dataset.size); syncSetupUI();
+    }));
+    document.querySelectorAll('[data-diff]').forEach(b => b.addEventListener('click', () => {
+      SoundFX.click(); cfg.diff = b.dataset.diff; syncSetupUI();
+    }));
+    $('startBtn').addEventListener('click', () => {
+      SoundFX.click();
+      showGameScreen();
+      startMatch();
+    });
+    $('roomCreateBtn').addEventListener('click', () => {
+      SoundFX.click();
+      joinRoom(generateRoomCode());
+    });
+    $('roomJoinBtn').addEventListener('click', () => {
+      SoundFX.click();
+      const code = $('roomCodeInput').value.trim().toUpperCase();
+      if (!code) { showToast('Enter a room code first.', 'error'); return; }
+      joinRoom(code);
+    });
+
+    /* ---------------------- THEME & SOUND ---------------------- */
+    function applyThemeIcons(isDark) {
+      document.querySelectorAll('.theme-toggle-btn i').forEach(i => {
+        i.className = isDark ? 'fa-solid fa-sun text-amber-400' : 'fa-solid fa-moon text-indigo-500';
+      });
+    }
+    function toggleTheme() {
+      SoundFX.click();
+      const isDark = document.documentElement.classList.toggle('dark');
+      localStorage.setItem('gamex_theme', isDark ? 'dark' : 'light');
+      applyThemeIcons(isDark);
+    }
+    function toggleSound() {
+      SoundFX.enabled = !SoundFX.enabled;
+      if (SoundFX.enabled) SoundFX.click();
+      document.querySelectorAll('.sound-toggle-btn i').forEach(i => {
+        i.className = SoundFX.enabled ? 'fa-solid fa-volume-high text-violet-500' : 'fa-solid fa-volume-xmark text-slate-400';
+      });
+      showToast(SoundFX.enabled ? 'Sound FX enabled' : 'Sound FX muted', 'info');
+    }
+
+    /* ---------------------- INIT ---------------------- */
+    window.addEventListener('DOMContentLoaded', () => {
+      const light = localStorage.getItem('gamex_theme') === 'light';
+      if (light) document.documentElement.classList.remove('dark');
+      applyThemeIcons(!light);
+      if (me.isGuest) $('guestBadge').classList.remove('hidden');
+      syncSetupUI();
+      setInterval(updateTime, 500);
+      if (urlRoom) {
+        cfg.mode = 'room';
+        syncSetupUI();
+        if (sb) joinRoom(urlRoom);
+        else showToast('Room code loaded. Online play needs an internet connection.', 'info');
+      }
+    });
+  </script>
+<script src="gamex-hub.js" data-game="big-memory-match"></script>
+</body>
+</html>

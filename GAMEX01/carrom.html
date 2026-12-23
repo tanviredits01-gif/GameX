@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Carrom — GameX</title>
+<script>if(localStorage.getItem('gamex_theme')==='light')document.documentElement.classList.remove('dark');</script>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"/>
+<script>tailwind.config={darkMode:'class',theme:{extend:{fontFamily:{sans:['Inter','sans-serif'],display:['Space Grotesk','sans-serif']}}}};</script>
+<style>
+body{font-family:'Inter',sans-serif;-webkit-tap-highlight-color:transparent}
+.font-display{font-family:'Space Grotesk',sans-serif}
+.glass{background:rgba(255,255,255,.72);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.5)}
+.dark .glass{background:rgba(15,23,42,.72);border:1px solid rgba(148,163,184,.14)}
+.cyber-grid{background-image:linear-gradient(to right,rgba(99,102,241,.08) 1px,transparent 1px),linear-gradient(to bottom,rgba(99,102,241,.08) 1px,transparent 1px);background-size:44px 44px}
+.dark .cyber-grid{background-image:linear-gradient(to right,rgba(139,92,246,.1) 1px,transparent 1px),linear-gradient(to bottom,rgba(6,182,212,.08) 1px,transparent 1px)}
+.neon-glow{box-shadow:0 0 24px rgba(124,58,237,.35),0 0 48px rgba(6,182,212,.18)}
+.neon-btn{background:linear-gradient(135deg,#7c3aed,#4f46e5 50%,#06b6d4);transition:all .3s}
+.neon-btn:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 8px 25px rgba(124,58,237,.42)}
+.opt{padding:10px 14px;border-radius:14px;font-size:13px;font-weight:700;background:rgba(148,163,184,.14);border:1.5px solid rgba(148,163,184,.25);cursor:pointer}
+.opt.sel{background:linear-gradient(135deg,#7c3aed,#4f46e5);color:#fff;border-color:transparent}
+.pcard{border:2px solid transparent;transition:all .2s}
+.pcard.active{border-color:#22d3ee;box-shadow:0 8px 22px rgba(6,182,212,.3);transform:translateY(-2px)}
+#cv{display:block;width:min(92vw,640px);height:min(92vw,640px);margin:0 auto;touch-action:none;cursor:crosshair;border-radius:26px;box-shadow:0 0 0 2px rgba(124,58,237,.45),0 0 36px rgba(6,182,212,.25)}
+.modal-back{position:fixed;inset:0;z-index:80;background:rgba(2,6,23,.72);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px}
+.hidden{display:none!important}
+</style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-[#070b14] dark:text-slate-100 min-h-screen">
+<div id="toast" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 max-w-xs w-full pointer-events-none px-2"></div>
+
+<header class="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+  <div class="flex items-center gap-3">
+    <a href="index.html" class="p-2.5 rounded-xl glass" title="Back to GameX Lobby"><i class="fa-solid fa-arrow-left text-violet-500 dark:text-cyan-400"></i></a>
+    <span class="font-display font-bold text-xl">Game<span class="text-transparent bg-clip-text bg-gradient-to-r from-violet-500 to-cyan-400">X</span> <span class="text-slate-400">/</span> Carrom</span>
+  </div>
+  <div class="flex items-center gap-2">
+    <button id="roomChip" onclick="copyRoomCode()" class="hidden px-3 py-2 rounded-xl bg-violet-500/15 text-violet-600 dark:text-violet-300 font-mono font-bold text-xs items-center gap-2"><span id="roomChipCode"></span> <i class="fa-regular fa-copy"></i></button>
+    <span id="guestBadge" class="hidden px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-500 text-[11px] font-bold">Guest</span>
+    <button onclick="toggleTheme()" class="p-2.5 rounded-xl glass" title="Light/Dark theme"><i id="themeIcon"></i></button>
+  </div>
+</header>
+
+<!-- SETUP -->
+<section id="setup" class="cyber-grid min-h-[calc(100vh-72px)] px-4 py-6">
+  <div class="max-w-md mx-auto glass rounded-3xl p-6 space-y-6 neon-glow">
+    <div class="text-center space-y-1">
+      <div class="font-display text-5xl font-bold text-violet-600 dark:text-violet-400">Carrom</div>
+      <p class="text-sm text-slate-500 dark:text-slate-400">Four players. Pocket your colour, save the queen for last.</p>
+    </div>
+    <div class="grid grid-cols-3 gap-2.5">
+      <button class="opt" data-mode="ai"><i class="fa-solid fa-robot mr-2"></i>vs Computers</button>
+      <button class="opt" data-mode="local"><i class="fa-solid fa-user-group mr-2"></i>4 Players</button>
+      <button class="opt" data-mode="room"><i class="fa-solid fa-door-open mr-2"></i>Online Room</button>
+    </div>
+    <div id="diffBox" class="grid grid-cols-3 gap-2.5">
+      <button class="opt" data-diff="easy">Easy</button>
+      <button class="opt" data-diff="medium">Medium</button>
+      <button class="opt" data-diff="hard">Hard</button>
+    </div>
+    <div id="roomBox" class="hidden space-y-3">
+      <div class="flex gap-2">
+        <input id="roomCodeInput" type="text" maxlength="7" placeholder="GMX-7A9" class="flex-1 min-w-0 px-4 py-2.5 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 text-sm font-mono uppercase outline-none"/>
+        <button onclick="joinFromInput()" class="px-4 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-semibold text-sm">Join</button>
+      </div>
+      <button onclick="joinRoom(generateRoomCode())" class="w-full py-3 rounded-xl neon-btn text-white font-semibold text-sm"><i class="fa-solid fa-wand-magic-sparkles mr-1.5"></i>Create Room</button>
+      <p class="text-[11px] text-slate-500 dark:text-slate-400">Create a room and send the code to friends. The first 4 players take the seats; anyone else watches.</p>
+    </div>
+    <p class="text-[11px] text-slate-500 dark:text-slate-400">Seats sit around the board. Opposite seats are partners and share a colour. The first coin pocketed decides the colours.</p>
+    <button id="startBtn" class="w-full py-3.5 rounded-xl neon-btn text-white font-bold text-sm"><i class="fa-solid fa-play mr-2"></i>Start Match</button>
+    <a href="index.html" class="block text-center text-xs font-semibold text-violet-500 dark:text-cyan-400 hover:underline">Back to GameX Lobby</a>
+  </div>
+</section>
+
+<!-- GAME -->
+<section id="game" class="hidden cyber-grid min-h-[calc(100vh-72px)] px-3 py-4">
+  <div class="max-w-2xl mx-auto space-y-4">
+    <div id="cards" class="grid grid-cols-4 gap-2"></div>
+    <div id="status" class="text-center font-semibold text-sm min-h-[1.5rem]"></div>
+    <canvas id="cv"></canvas>
+    <div id="msg" class="text-center text-xs text-slate-500 dark:text-slate-400 min-h-[1rem]"></div>
+    <div class="grid grid-cols-2 gap-2.5 max-w-md mx-auto">
+      <button onclick="restart()" class="py-3 rounded-xl glass font-bold text-sm"><i class="fa-solid fa-rotate-right mr-1.5"></i>New Match</button>
+      <button onclick="showSetup()" class="py-3 rounded-xl glass font-bold text-sm"><i class="fa-solid fa-sliders mr-1.5"></i>Change Mode</button>
+    </div>
+  </div>
+</section>
+
+<!-- RESULT -->
+<div id="result" class="hidden modal-back">
+  <div class="glass rounded-3xl p-7 max-w-sm w-full text-center neon-glow space-y-4">
+    <div id="resKicker" class="text-xs font-bold uppercase tracking-widest text-amber-500">Result</div>
+    <h2 id="resTitle" class="font-display text-3xl font-bold"></h2>
+    <p id="resSub" class="text-sm text-slate-500 dark:text-slate-400"></p>
+    <div class="grid grid-cols-2 gap-2.5">
+      <button onclick="restart()" class="py-3 rounded-xl neon-btn text-white font-bold text-sm">New Match</button>
+      <button onclick="showSetup()" class="py-3 rounded-xl glass font-bold text-sm">Menu</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ===================== CONSTANTS ===================== */
+const $ = id => document.getElementById(id);
+const W = 800, FL = 70, FR = 730, C = 400;     // board logical size, playing field edges, centre
+const POCKET_R = 30, RC = 15, RS = 19;         // pocket radius, coin radius, striker radius
+const BASE = 240, MAX_U = 150;                 // baseline distance from centre, striker travel
+const DECEL = 700, E_PC = 0.92, E_WALL = 0.78; // friction (units/s^2), restitution
+const VMAX = 1500, MAX_PULL = 190, STOP = 6, SUB = 8;
+const QI = 0, SI = 19;                         // queen index, striker index
+const CORNERS = [{x:FL,y:FL},{x:FR,y:FL},{x:FL,y:FR},{x:FR,y:FR}];
+// Seats clockwise: 0 bottom, 1 left, 2 top, 3 right. OUT = direction from centre to the seat's baseline.
+const OUT = [{x:0,y:1},{x:-1,y:0},{x:0,y:-1},{x:1,y:0}];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const base = (s, u) => ({ x: C + BASE*OUT[s].x - u*OUT[s].y, y: C + BASE*OUT[s].y + u*OUT[s].x });
+const uOf = (s, p) => { const b = base(s, 0); return (p.x-b.x)*(-OUT[s].y) + (p.y-b.y)*OUT[s].x; };
+const inward = s => ({ x: -OUT[s].x, y: -OUT[s].y });
+const isAI = s => cfg.mode === 'ai' && s !== 0;
+const R_OF = p => p.k === 's' ? RS : RC;
+const M_OF = p => p.k === 's' ? 2 : 1;
+const isHost = () => roster.length > 0 && roster[0].id === ME_ID;     // earliest joiner hosts
+const authority = () => cfg.mode !== 'room' || isHost();               // who runs physics and rules
+
+/* ===================== IDENTITY ===================== */
+const sess = (() => { try { return JSON.parse(localStorage.getItem('gamex_session') || 'null'); } catch (e) { return null; } })();
+let guest = sessionStorage.getItem('gamex_carrom_guest');
+if (!guest) { guest = 'Guest_' + (1000 + Math.floor(Math.random()*9000)); sessionStorage.setItem('gamex_carrom_guest', guest); }
+const me = (sess && !sess.isGuest && sess.username) ? sess.username : guest;
+if (!sess || sess.isGuest) $('guestBadge').classList.remove('hidden');
+
+/* ===================== STATE ===================== */
+const SUPABASE_CONFIG = { url: "https://kzojsfcfxcoramooaqrp.supabase.co", anonKey: "sb_publishable_dJi129jroOXLguznI5WjBw_BocbmrqS" };
+const sb = (window.supabase && SUPABASE_CONFIG.url) ? window.supabase.createClient(SUPABASE_CONFIG.url, SUPABASE_CONFIG.anonKey, { realtime: { params: { eventsPerSecond: 20 } } }) : null;
+const ME_ID = crypto.randomUUID ? crypto.randomUUID() : 'p' + Date.now() + Math.random().toString(16).slice(2);
+const urlRoom = (new URLSearchParams(location.search).get('room') || '').trim().toUpperCase();
+let roster = [], channel = null, roomCode = null, shownRound = -1, lastFrame = 0;
+const cfg = { mode: urlRoom ? 'room' : 'ai', diff: 'medium' };
+let G = null, drag = null, aiBusy = false, hudKey = '';
+const cv = $('cv'), ctx = cv.getContext('2d');
+const boardCv = document.createElement('canvas');
+
+/* ===================== SOUND ===================== */
+let ac = null;
+function beep(f, d = 0.1, v = 0.06) {
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.frequency.value = f; g.gain.setValueAtTime(v, ac.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + d);
+    o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + d);
+  } catch (e) {}
+}
+
+function toast(t) {
+  const d = document.createElement('div');
+  d.className = 'glass rounded-xl px-4 py-3 text-sm font-semibold pointer-events-auto';
+  d.textContent = t; $('toast').append(d);
+  setTimeout(() => d.remove(), 2600);
+}
+
+/* ===================== BOARD (pre-rendered once) ===================== */
+function buildBoard() {
+  boardCv.width = W*2; boardCv.height = W*2;
+  const g = boardCv.getContext('2d'); g.scale(2, 2);
+  // Wooden outer frame with grain
+  let grd = g.createLinearGradient(0, 0, W, W);
+  grd.addColorStop(0, '#8a5a2b'); grd.addColorStop(.5, '#5a3314'); grd.addColorStop(1, '#2e1808');
+  g.beginPath(); g.roundRect(8, 8, W-16, W-16, 40); g.fillStyle = grd; g.fill();
+  g.strokeStyle = 'rgba(255,220,160,.08)'; g.lineWidth = 2;
+  for (let i = 0; i < 14; i++) {
+    g.beginPath(); g.moveTo(20, 40+i*52);
+    g.bezierCurveTo(250, 30+i*52, 550, 70+i*52, 780, 40+i*52); g.stroke();
+  }
+  // Maple playing field
+  grd = g.createRadialGradient(C, C, 60, C, C, 430);
+  grd.addColorStop(0, '#f8e0b0'); grd.addColorStop(.6, '#e0b576'); grd.addColorStop(1, '#b97f3e');
+  g.beginPath(); g.roundRect(FL-8, FL-8, FR-FL+16, FR-FL+16, 12); g.fillStyle = grd; g.fill();
+  // Inlaid border
+  g.lineWidth = 3; g.strokeStyle = '#5a2e0f';
+  g.beginPath(); g.roundRect(FL-2, FL-2, FR-FL+4, FR-FL+4, 6); g.stroke();
+  g.lineWidth = 1.2; g.strokeStyle = 'rgba(90,46,15,.5)';
+  g.beginPath(); g.roundRect(FL+12, FL+12, FR-FL-24, FR-FL-24, 4); g.stroke();
+  // Centre rosette
+  g.strokeStyle = '#6b3a16'; g.lineWidth = 3;
+  g.beginPath(); g.arc(C, C, 64, 0, Math.PI*2); g.stroke();
+  g.lineWidth = 1.5; g.beginPath(); g.arc(C, C, 52, 0, Math.PI*2); g.stroke();
+  for (let i = 0; i < 8; i++) {
+    const a = i*Math.PI/4; g.beginPath();
+    g.arc(C+38*Math.cos(a), C+38*Math.sin(a), 4, 0, Math.PI*2); g.fillStyle = '#6b3a16'; g.fill();
+  }
+  // Baselines with end dots
+  for (let s = 0; s < 4; s++) {
+    const a = base(s, -MAX_U-18), b = base(s, MAX_U+18);
+    g.strokeStyle = '#8a4b1c'; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke();
+    for (const p of [a, b]) { g.beginPath(); g.arc(p.x, p.y, 6, 0, Math.PI*2); g.fillStyle = '#6b3a16'; g.fill(); }
+  }
+  // Corner pockets with brass rim
+  for (const c of CORNERS) {
+    g.beginPath(); g.arc(c.x, c.y, POCKET_R+5, 0, Math.PI*2); g.fillStyle = '#c9a227'; g.fill();
+    const pg = g.createRadialGradient(c.x, c.y, 4, c.x, c.y, POCKET_R);
+    pg.addColorStop(0, '#000'); pg.addColorStop(1, '#1c1c24');
+    g.beginPath(); g.arc(c.x, c.y, POCKET_R, 0, Math.PI*2); g.fillStyle = pg; g.fill();
+  }
+}
+
+/* ===================== GEOMETRY & SETUP ===================== */
+function layout() {
+  const P = [];
+  const add = (k, x, y) => P.push({ k, x, y, vx: 0, vy: 0, alive: true });
+  add('q', C, C);                                              // index 0: queen
+  for (let i = 0; i < 6; i++) { const a = i*Math.PI/3; add(i%2 ? 'b' : 'w', C+31*Math.cos(a), C+31*Math.sin(a)); }
+  for (let i = 0; i < 12; i++) { const a = (i*30+15)*Math.PI/180; add(i%2 ? 'b' : 'w', C+62*Math.cos(a), C+62*Math.sin(a)); }
+  add('s', 0, 0);                                              // index 19: striker
+  return P;
+}
+
+function placeOK(s, u) {
+  const P = base(s, u);
+  return G.pieces.every((q, i) => i === SI || !q.alive || Math.hypot(q.x-P.x, q.y-P.y) >= RC+RS+2);
+}
+
+function placeCenter(p) {
+  for (let r = 0; r <= 220; r += 5)
+    for (let a = 0; a < 16; a++) {
+      const x = C + r*Math.cos(a*Math.PI/8), y = C + r*Math.sin(a*Math.PI/8);
+      if (x-RC < FL || x+RC > FR || y-RC < FL || y+RC > FR) continue;
+      if (G.pieces.every(q => q === p || !q.alive || Math.hypot(q.x-x, q.y-y) >= (q.k === 's' ? RC+RS+1 : 2*RC+1))) {
+        Object.assign(p, { x, y, vx: 0, vy: 0, alive: true }); return;
+      }
+    }
+}
+
+/* ===================== PHYSICS ===================== */
+function wall(p) {
+  const r = R_OF(p);
+  if (p.x < FL+r) { p.x = FL+r; p.vx = Math.abs(p.vx)*E_WALL; }
+  if (p.x > FR-r) { p.x = FR-r; p.vx = -Math.abs(p.vx)*E_WALL; }
+  if (p.y < FL+r) { p.y = FL+r; p.vy = Math.abs(p.vy)*E_WALL; }
+  if (p.y > FR-r) { p.y = FR-r; p.vy = -Math.abs(p.vy)*E_WALL; }
+}
+
+function collide(a, b) {
+  const ra = R_OF(a), rb = R_OF(b), min = ra + rb;
+  let dx = b.x-a.x, dy = b.y-a.y, d = Math.hypot(dx, dy);
+  if (d >= min) return;
+  if (d < 1e-6) { dx = 1; dy = 0; d = 1; }
+  const nx = dx/d, ny = dy/d, ov = min-d, ma = M_OF(a), mb = M_OF(b), tot = ma+mb;
+  a.x -= nx*ov*mb/tot; a.y -= ny*ov*mb/tot;     // positional correction
+  b.x += nx*ov*ma/tot; b.y += ny*ov*ma/tot;
+  const rv = (b.vx-a.vx)*nx + (b.vy-a.vy)*ny;   // impulse along the normal
+  if (rv < 0) {
+    const J = -(1+E_PC)*rv/(1/ma + 1/mb);
+    a.vx -= J*nx/ma; a.vy -= J*ny/ma;
+    b.vx += J*nx/mb; b.vy += J*ny/mb;
+  }
+}
+
+// One physics substep. Constant-deceleration friction (sliding coins on carrom powder).
+function stepWorld(P, dt, ev) {
+  for (const p of P) if (p.alive) { p.x += p.vx*dt; p.y += p.vy*dt; }
+  for (const p of P) if (p.alive) {
+    for (const c of CORNERS) if (Math.hypot(p.x-c.x, p.y-c.y) < POCKET_R) {
+      p.alive = false; p.vx = 0; p.vy = 0; ev.push(p.k); break;
+    }
+  }
+  for (const p of P) if (p.alive) wall(p);
+  for (let i = 0; i < P.length; i++) if (P[i].alive)
+    for (let j = i+1; j < P.length; j++) if (P[j].alive) collide(P[i], P[j]);
+  for (const p of P) if (p.alive) {
+    const s = Math.hypot(p.vx, p.vy);
+    if (s === 0) continue;
+    const ns = s - DECEL*dt;
+    if (ns < STOP) { p.vx = 0; p.vy = 0; }
+    else { const f = ns/s; p.vx *= f; p.vy *= f; }
+  }
+}
+
+function shoot(seat, u, vx, vy) {
+  if (!G || G.phase !== 'aim' || G.turn !== seat) return false;
+  u = clamp(u, -MAX_U, MAX_U);
+  if (!placeOK(seat, u)) return false;
+  const P = base(seat, u);
+  Object.assign(G.pieces[SI], { x: P.x, y: P.y, vx, vy, alive: true });
+  G.u = u; G.phase = 'moving'; G.events = []; G.steps = 0; G.msg = '';
+  beep(300, .1, .05);
+  if (cfg.mode === 'room') broadcastState();
+  return true;
+}
+
+function physics() {
+  if (!G || G.phase !== 'moving' || !authority()) return;
+  const before = G.events.length;
+  for (let k = 0; k < SUB; k++) stepWorld(G.pieces, 1/(60*SUB), G.events);
+  if (G.events.length > before) beep(880, .12);
+  G.steps++;
+  if (cfg.mode === 'room' && performance.now() - lastFrame > 60) { sendFrame(); lastFrame = performance.now(); }
+  const settled = G.pieces.every(p => !p.alive || (p.vx === 0 && p.vy === 0));
+  if (settled || G.steps > 60*14) {
+    G.pieces.forEach(p => { if (p.alive) { p.vx = 0; p.vy = 0; } });
+    finish();
+  }
+}
+
+/* ===================== RULES ===================== */
+// Teams: seats 0 & 2 vs seats 1 & 3 (partners sit opposite). Colours belong to teams.
+function finish() {
+  const ev = G.events, sh = G.turn, team = sh % 2;
+  const foul = ev.includes('s'), men = ev.filter(k => k === 'w' || k === 'b'), queen = ev.includes('q');
+  const msgs = [];
+  if (!G.colors[0] && !G.colors[1] && men.length) {
+    const c = men[0];
+    G.colors[team] = c; G.colors[1-team] = c === 'w' ? 'b' : 'w';
+    msgs.push(`Team ${team ? 'B' : 'A'} plays ${c === 'w' ? 'White' : 'Black'}.`);
+  }
+  const own = G.colors[team];
+  for (const k of men) G.score[G.colors.indexOf(k)] += 10;
+  const ownP = men.includes(own);
+  if (queen) {
+    if (!foul && ownP) { G.score[team] += 50; msgs.push('Queen covered! +50.'); }
+    else { placeCenter(G.pieces[QI]); msgs.push('Queen returned to the centre.'); }
+  }
+  let next = nextSeat(sh);
+  if (foul) {
+    G.score[team] = Math.max(0, G.score[team]-10);
+    msgs.push('Foul! Striker pocketed, −10.');
+    const back = own && G.pieces.find(p => !p.alive && p.k === own);
+    if (back) { placeCenter(back); msgs.push('One of your coins returns to the board.'); }
+  } else if (ownP) {
+    msgs.push('Pocketed! Shoot again.'); next = sh;
+  }
+  G.turn = next;
+  Object.assign(G.pieces[SI], { ...base(next, 0), vx: 0, vy: 0, alive: true });
+  G.u = 0;
+  if (!G.pieces.some(p => p.alive && (p.k === 'w' || p.k === 'b'))) {
+    G.phase = 'over';
+    msgs.push('All coins are off the board.');
+    setTimeout(showResult, 700);
+  } else {
+    G.phase = 'aim';
+  }
+  G.msg = msgs.join(' ');
+  if (!G.msg) G.msg = '';
+  beep(G.phase === 'over' ? 660 : 520, .08, .05);
+  if (cfg.mode === 'room') broadcastState();
+}
+
+function nextSeat(s) {
+  const filled = n => cfg.mode !== 'room' || !!G.seats[n];
+  for (let k = 1; k <= 4; k++) { const n = (s + k) % 4; if (filled(n)) return n; }
+  return s;
+}
+function teamLabel(t) {
+  if (cfg.mode === 'ai') return t === 0 ? 'You & Computer 2' : 'Computers 1 & 3';
+  return t === 0 ? 'Team A (Players 1 & 3)' : 'Team B (Players 2 & 4)';
+}
+function resultInfo() {
+  const [a, b] = G.score, sub = `Final score ${a} – ${b}`;
+  if (a === b) return { kicker: 'Draw', title: "It's a draw", sub };
+  const w = a > b ? 0 : 1;
+  if (cfg.mode === 'ai') return { kicker: w === 0 ? 'Victory' : 'Defeat', title: w === 0 ? 'You win!' : 'Computers win', sub };
+  return { kicker: 'Winner', title: `${teamLabel(w)} wins!`, sub };
+}
+function showResult() {
+  if (!G || G.phase !== 'over' || shownRound === G.round) return;
+  shownRound = G.round;
+  const r = resultInfo();
+  $('resKicker').textContent = r.kicker; $('resTitle').textContent = r.title; $('resSub').textContent = r.sub;
+  $('result').classList.remove('hidden');
+  beep(r.kicker === 'Defeat' ? 300 : 780, .3, .07);
+}
+
+/* ===================== AI ===================== */
+function scoreSim(ev, team) {
+  const own = G.colors[team], ownP = !!own && ev.includes(own);
+  let sc = 0;
+  for (const k of ev) {
+    if (k === 's') sc -= 14;
+    else if (k === 'q') sc += ownP ? 6 : -2;
+    else if (!own) sc += 8;
+    else if (k === own) sc += 10;
+    else sc -= 6;
+  }
+  return sc;
+}
+
+function simulate(seat, u, vx, vy) {
+  const P = G.pieces.map(p => ({ ...p }));
+  Object.assign(P[SI], { ...base(seat, u), vx, vy, alive: true });
+  const ev = [];
+  for (let f = 0; f < 500; f++) {
+    stepWorld(P, 1/240, ev);
+    if (P.every(p => !p.alive || (p.vx === 0 && p.vy === 0))) break;
+  }
+  return ev;
+}
+
+function aiShot(seat) {
+  const team = seat % 2, own = G.colors[team];
+  const men = G.pieces.filter(p => p.alive && (p.k === 'w' || p.k === 'b'));
+  const pool = own ? men.filter(p => p.k === own) : men;
+  const targets = pool.length ? pool : men;
+  const hard = cfg.diff === 'hard', easy = cfg.diff === 'easy';
+  const tries = hard ? 60 : easy ? 18 : 36, noise = hard ? .05 : easy ? .3 : .14, lo = hard ? 900 : 500;
+  const I = inward(seat);
+  let best = null;
+  for (let n = 0; n < tries; n++) {
+    const u = (Math.random()*2-1)*MAX_U;
+    if (!placeOK(seat, u)) continue;
+    const P = base(seat, u);
+    const t = targets.length ? targets[Math.floor(Math.random()*targets.length)] : null;
+    const dx = t ? t.x-P.x : I.x, dy = t ? t.y-P.y : I.y;
+    const a = Math.atan2(dy, dx) + (Math.random()*2-1)*noise;
+    const dirx = Math.cos(a), diry = Math.sin(a);
+    if (dirx*I.x + diry*I.y < .2) continue;
+    const sp = lo + Math.random()*(VMAX-lo);
+    const vx = dirx*sp, vy = diry*sp;
+    const sc = scoreSim(simulate(seat, u, vx, vy), team);
+    if (!best || sc > best.sc) best = { sc, u, vx, vy };
+  }
+  return best || { u: 0, vx: I.x*700, vy: I.y*700 };
+}
+
+function maybeAI() {
+  if (!G || G.phase !== 'aim' || !isAI(G.turn) || aiBusy) return;
+  aiBusy = true;
+  setTimeout(() => {
+    aiBusy = false;
+    if (!G || G.phase !== 'aim' || !isAI(G.turn)) return;
+    const s = aiShot(G.turn);
+    shoot(G.turn, s.u, s.vx, s.vy);
+  }, 800);
+}
+
+/* ===================== INPUT ===================== */
+function canAct() {
+  if (!G || G.phase !== 'aim') return false;
+  if (cfg.mode === 'room') return G.seats[G.turn] === ME_ID;
+  return !isAI(G.turn);
+}
+const pt = e => { const r = cv.getBoundingClientRect(); return { x: (e.clientX-r.left)/r.width*W, y: (e.clientY-r.top)/r.height*W }; };
+
+cv.addEventListener('pointerdown', e => {
+  if (!canAct()) return;
+  cv.setPointerCapture(e.pointerId);
+  const p = pt(e);
+  G.u = clamp(uOf(G.turn, p), -MAX_U, MAX_U);   // slide striker to the press point
+  drag = p;                                      // then drag backwards to aim and power
+});
+cv.addEventListener('pointermove', e => {
+  if (!canAct()) return;
+  const p = pt(e);
+  if (drag) drag = p;
+  else G.u = clamp(uOf(G.turn, p), -MAX_U, MAX_U);
+});
+cv.addEventListener('pointerup', () => {
+  if (!drag) return;
+  const d = drag; drag = null;
+  if (!canAct()) return;
+  const S = base(G.turn, G.u);
+  const dx = S.x-d.x, dy = S.y-d.y, len = Math.hypot(dx, dy);
+  if (len < 12) return;
+  const ux = dx/len, uy = dy/len, I = inward(G.turn);
+  if (ux*I.x + uy*I.y < .15) { toast('Pull the striker back, away from the board, to shoot.'); return; }
+  const pw = Math.min(len, MAX_PULL)/MAX_PULL, vx = ux*pw*VMAX, vy = uy*pw*VMAX;
+  if (cfg.mode === 'room' && !isHost()) { G.phase = 'moving'; sendEvent({ t: 'shoot', from: ME_ID, u: G.u, vx, vy }); return; }
+  if (!shoot(G.turn, G.u, vx, vy))
+    toast('The striker is touching a coin. Move it along the baseline.');
+});
+cv.addEventListener('pointercancel', () => { drag = null; });
+
+/* ===================== DRAWING ===================== */
+function drawPiece(p) {
+  const r = R_OF(p);
+  const pal = { w: ['#ffffff', '#d6cfbf'], b: ['#4a4a52', '#0b0b0f'], q: ['#fca5a5', '#b91c1c'], s: ['#c4b5fd', '#3730a3'] }[p.k];
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 3;
+  const g = ctx.createRadialGradient(p.x-r*.35, p.y-r*.35, r*.1, p.x, p.y, r);
+  g.addColorStop(0, pal[0]); g.addColorStop(1, pal[1]);
+  ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI*2); ctx.fillStyle = g; ctx.fill();
+  ctx.shadowColor = 'transparent';
+  ctx.lineWidth = p.k === 's' ? 3 : 1.5;
+  ctx.strokeStyle = p.k === 's' ? '#22d3ee' : 'rgba(0,0,0,.4)';
+  ctx.stroke();
+  if (p.k === 'q') {
+    ctx.beginPath(); ctx.arc(p.x, p.y, r*.55, 0, Math.PI*2);
+    ctx.strokeStyle = 'rgba(253,224,71,.9)'; ctx.lineWidth = 1.6; ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawAim() {
+  if (!drag || !canAct()) return;
+  const S = base(G.turn, G.u);
+  const dx = S.x-drag.x, dy = S.y-drag.y, len = Math.hypot(dx, dy);
+  if (len < 4) return;
+  const ux = dx/len, uy = dy/len, pw = Math.min(len, MAX_PULL)/MAX_PULL, I = inward(G.turn);
+  const legal = ux*I.x + uy*I.y > .15, L = 60 + 330*pw;
+  ctx.save();
+  ctx.setLineDash([12, 9]); ctx.lineWidth = 5;
+  ctx.strokeStyle = legal ? `rgba(34,211,238,${.45+.55*pw})` : 'rgba(244,63,94,.7)';
+  ctx.beginPath(); ctx.moveTo(S.x, S.y); ctx.lineTo(S.x+ux*L, S.y+uy*L); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.font = '700 22px Inter, sans-serif'; ctx.textAlign = 'center';
+  ctx.fillStyle = '#fff'; ctx.shadowColor = '#000'; ctx.shadowBlur = 6;
+  ctx.fillText(Math.round(pw*100) + '%', S.x - I.x*30, S.y - I.y*30);
+  ctx.restore();
+}
+
+function draw() {
+  const r = cv.getBoundingClientRect();
+  const px = Math.max(1, Math.round(r.width * Math.min(devicePixelRatio || 1, 2)));
+  if (cv.width !== px) { cv.width = px; cv.height = px; }
+  ctx.setTransform(px/W, 0, 0, px/W, 0, 0);
+  ctx.clearRect(0, 0, W, W);
+  ctx.drawImage(boardCv, 0, 0, W, W);
+  if (!G) return;
+  for (const p of G.pieces) if (p.alive) drawPiece(p);
+  drawAim();
+}
+
+/* ===================== HUD ===================== */
+function seatNames() {
+  if (cfg.mode === 'ai') return [me, 'Computer 1', 'Computer 2', 'Computer 3'];
+  if (cfg.mode === 'room') return [0, 1, 2, 3].map(n => {
+    const id = G ? G.seats[n] : null;
+    if (!id) return 'Open seat';
+    if (id === ME_ID) return me;
+    const r = roster.find(x => x.id === id);
+    return r ? r.name : 'Player';
+  });
+  return ['Player 1', 'Player 2', 'Player 3', 'Player 4'];
+}
+function hud() {
+  const key = JSON.stringify([G && G.turn, G && G.phase, G && G.score, G && G.colors, G && G.msg, G && G.seats, roster.map(r => r.name)]);
+  if (key === hudKey) return;
+  hudKey = key;
+  const names = seatNames();
+  $('cards').innerHTML = names.map((n, s) => {
+    const t = s % 2, col = G ? G.colors[t] : null;
+    const label = col === 'w' ? 'White' : col === 'b' ? 'Black' : 'Open';
+    const active = G && G.phase === 'aim' && G.turn === s;
+    return `<div class="pcard glass rounded-2xl p-2 text-center ${active ? 'active' : ''}">
+      <div class="text-[10px] font-bold uppercase truncate">${n}</div>
+      <div class="text-[11px] text-violet-500 dark:text-cyan-300">${t === 0 ? 'Team A' : 'Team B'} · ${label}</div>
+      <div class="text-sm font-semibold">Pts <span class="font-display text-lg">${G ? G.score[t] : 0}</span></div></div>`;
+  }).join('');
+  let text = '';
+  if (cfg.mode === 'room' && (!G || G.seats.filter(Boolean).length < 2)) text = G ? 'Waiting for a friend to join… share the room code' : 'Connecting…';
+  else if (G && G.phase === 'over') text = resultInfo().title;
+  else if (G && G.phase === 'moving') text = 'Shot in progress…';
+  else if (G && canAct()) text = `${names[G.turn]}: slide to place the striker, then drag back and release`;
+  else if (G) text = `${names[G.turn]} is thinking…`;
+  $('status').textContent = text;
+  $('msg').textContent = G && G.phase !== 'over' ? (G.msg || '') : '';
+}
+
+/* ===================== MATCH CONTROL ===================== */
+function newMatch(seatsArg) {
+  $('result').classList.add('hidden');
+  const seats = seatsArg || (cfg.mode === 'room' && G ? G.seats : [null, null, null, null]);
+  G = { pieces: layout(), turn: 0, colors: [null, null], score: [0, 0], phase: 'aim', u: 0, events: [], steps: 0,
+        msg: 'Slide the striker, then drag back and release to shoot.', seats, round: (G ? G.round : 0) + 1 };
+  G.turn = Math.max(0, seats.findIndex(Boolean));
+  drag = null; aiBusy = false; hudKey = '';
+  hud();
+  if (cfg.mode === 'room') broadcastState();
+}
+function restart() {
+  if (cfg.mode === 'room' && !isHost()) { toast('Only the host can start a new match.'); return; }
+  newMatch();
+}
+function startFromSetup() {
+  $('setup').classList.add('hidden'); $('game').classList.remove('hidden');
+  newMatch();
+}
+function showSetup() {
+  if (cfg.mode === 'room') { leaveRoom(); cfg.mode = 'ai'; }
+  G = null; drag = null;
+  $('game').classList.add('hidden'); $('result').classList.add('hidden');
+  $('setup').classList.remove('hidden');
+  syncSetup();
+}
+function syncSetup() {
+  document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('sel', b.dataset.mode === cfg.mode));
+  document.querySelectorAll('[data-diff]').forEach(b => b.classList.toggle('sel', b.dataset.diff === cfg.diff));
+  $('diffBox').classList.toggle('hidden', cfg.mode !== 'ai');
+  $('roomBox').classList.toggle('hidden', cfg.mode !== 'room');
+  $('startBtn').classList.toggle('hidden', cfg.mode === 'room');
+}
+document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { cfg.mode = b.dataset.mode; syncSetup(); });
+document.querySelectorAll('[data-diff]').forEach(b => b.onclick = () => { cfg.diff = b.dataset.diff; syncSetup(); });
+$('startBtn').onclick = startFromSetup;
+
+function toggleTheme() {
+  const dark = document.documentElement.classList.toggle('dark');
+  localStorage.setItem('gamex_theme', dark ? 'dark' : 'light');
+  $('themeIcon').className = dark ? 'fa-solid fa-sun text-amber-400' : 'fa-solid fa-moon text-indigo-500';
+}
+
+/* ===================== ONLINE ROOM (Supabase Realtime; the host runs the rules) ===================== */
+function generateRoomCode() {
+  const c = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let code = 'GMX-';
+  for (let i = 0; i < 3; i++) code += c[Math.floor(Math.random()*c.length)];
+  return code;
+}
+function sendEvent(p) { if (channel) channel.send({ type: 'broadcast', event: 'carrom', payload: p }); }
+function broadcastState() { if (G && cfg.mode === 'room') sendEvent({ t: 'state', g: G }); }
+function sendFrame() { sendEvent({ t: 'frame', p: G.pieces.map(p => [Math.round(p.x*10)/10, Math.round(p.y*10)/10, p.alive ? 1 : 0]) }); }
+
+// Seats are kept stable: a player keeps their seat, empty seats go to the next newcomer.
+function hostSeat() {
+  const ids = roster.map(r => r.id);
+  if (!G) {
+    if (ids.length >= 2) { const s = [null, null, null, null]; roster.slice(0, 4).forEach((r, i) => s[i] = r.id); newMatch(s); }
+    return;
+  }
+  G.seats = G.seats.map(id => (id && ids.includes(id)) ? id : null);
+  for (const r of roster) if (!G.seats.includes(r.id)) { const i = G.seats.indexOf(null); if (i >= 0) G.seats[i] = r.id; }
+  if (G.phase === 'aim' && !G.seats[G.turn]) G.turn = nextSeat(G.turn);
+  broadcastState();
+}
+function onPresence() {
+  if (!channel) return;
+  roster = Object.values(channel.presenceState()).map(a => a[0]).filter(Boolean).sort((a, b) => a.ts - b.ts);
+  if (cfg.mode === 'room' && isHost()) hostSeat();
+  hud();
+}
+async function joinRoom(code) {
+  if (!sb) { toast('Online play needs an internet connection (Supabase did not load).'); return; }
+  leaveRoom();
+  cfg.mode = 'room'; roomCode = code; G = null; hudKey = '';
+  const ch = sb.channel(`carrom:${code}`, { config: { broadcast: { self: false }, presence: { key: ME_ID } } });
+  channel = ch;
+  ch.on('presence', { event: 'sync' }, onPresence);
+  ch.on('broadcast', { event: 'carrom' }, ({ payload }) => onRemote(payload));
+  ch.subscribe(async status => {
+    if (status === 'SUBSCRIBED') {
+      await ch.track({ id: ME_ID, name: me, ts: Date.now() });
+      $('setup').classList.add('hidden'); $('game').classList.remove('hidden');
+      updateRoomChip(); toast(`Joined room ${code}`); hud();
+    } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+      toast('Could not connect to the room. Check your connection.');
+    }
+  });
+}
+function leaveRoom() {
+  if (channel && sb) { try { sb.removeChannel(channel); } catch (e) {} }
+  channel = null; roomCode = null; roster = []; updateRoomChip();
+}
+function updateRoomChip() {
+  const c = $('roomChip');
+  if (cfg.mode === 'room' && roomCode) {
+    $('roomChipCode').textContent = roomCode; c.classList.remove('hidden'); c.classList.add('flex');
+  } else { c.classList.add('hidden'); c.classList.remove('flex'); }
+}
+function copyRoomCode() {
+  if (!roomCode) return;
+  const done = () => toast('Room code copied!');
+  if (navigator.clipboard) navigator.clipboard.writeText(roomCode).then(done).catch(() => toast(`Room code: ${roomCode}`));
+  else toast(`Room code: ${roomCode}`);
+}
+function joinFromInput() {
+  const c = $('roomCodeInput').value.trim().toUpperCase();
+  if (!c) toast('Enter a room code first.'); else joinRoom(c);
+}
+function onRemote(m) {
+  if (!m) return;
+  if (m.t === 'state') { if (!isHost()) applyRemote(m.g); }
+  else if (m.t === 'frame') {
+    if (!isHost() && G && m.p) G.pieces.forEach((p, i) => { const f = m.p[i]; if (f) { p.x = f[0]; p.y = f[1]; p.alive = !!f[2]; } });
+  }
+  else if (m.t === 'shoot') {
+    if (isHost() && G) {
+      const seat = G.seats.indexOf(m.from);
+      if (!(seat >= 0 && shoot(seat, m.u, m.vx, m.vy))) broadcastState();   // rejected: resync the player
+    }
+  }
+}
+function applyRemote(g) {
+  const newRound = !G || g.round !== G.round;
+  G = g;
+  if (newRound) { $('result').classList.add('hidden'); drag = null; }
+  hudKey = ''; hud();
+  if (G.phase === 'over') setTimeout(showResult, 700);
+}
+
+/* ===================== MAIN LOOP (fixed 60 Hz physics) ===================== */
+let last = performance.now(), acc = 0;
+function frame(now) {
+  acc += Math.min(.05, (now-last)/1000); last = now;
+  while (acc >= 1/60) { acc -= 1/60; physics(); }
+  if (G && G.phase === 'aim') { const b = base(G.turn, G.u); Object.assign(G.pieces[SI], { x: b.x, y: b.y, alive: true }); }
+  maybeAI();
+  hud();
+  draw();
+  requestAnimationFrame(frame);
+}
+
+buildBoard();
+$('themeIcon').className = document.documentElement.classList.contains('dark') ? 'fa-solid fa-sun text-amber-400' : 'fa-solid fa-moon text-indigo-500';
+syncSetup();
+if (urlRoom) joinRoom(urlRoom);
+requestAnimationFrame(frame);
+</script>
+<script src="gamex-hub.js" data-game="carrom"></script>
+</body>
+</html>

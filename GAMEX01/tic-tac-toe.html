@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Tic Tac Toe — GameX</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'], display: ['Space Grotesk', 'sans-serif'] },
+          colors: { brand: { violet: '#7c3aed', cyan: '#06b6d4', indigo: '#4f46e5', neon: '#a855f7' } }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body { font-family: 'Inter', sans-serif; overflow-x: hidden; -webkit-tap-highlight-color: transparent; }
+    .font-display { font-family: 'Space Grotesk', sans-serif; }
+
+    .glass { background: rgba(255,255,255,0.72); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid rgba(255,255,255,0.5); }
+    .dark .glass { background: rgba(15,23,42,0.72); border: 1px solid rgba(148,163,184,0.14); }
+
+    .cyber-grid {
+      background-image: linear-gradient(to right, rgba(99,102,241,0.08) 1px, transparent 1px), linear-gradient(to bottom, rgba(99,102,241,0.08) 1px, transparent 1px);
+      background-size: 44px 44px;
+    }
+    .dark .cyber-grid {
+      background-image: linear-gradient(to right, rgba(139,92,246,0.1) 1px, transparent 1px), linear-gradient(to bottom, rgba(6,182,212,0.08) 1px, transparent 1px);
+    }
+
+    .neon-glow { box-shadow: 0 0 24px rgba(124,58,237,0.35), 0 0 48px rgba(6,182,212,0.18); }
+    .neon-btn { background: linear-gradient(135deg,#7c3aed 0%,#4f46e5 50%,#06b6d4 100%); background-size: 200% 200%; transition: all .3s ease; }
+    .neon-btn:hover:not(:disabled) { background-position: right center; transform: translateY(-1px); box-shadow: 0 8px 25px rgba(124,58,237,0.42); }
+    .neon-btn:disabled { opacity: .45; cursor: not-allowed; }
+
+    @keyframes fadeSlideUp { from{opacity:0;transform:translateY(14px)} to{opacity:1;transform:translateY(0)} }
+    .fade-in-up { animation: fadeSlideUp .35s ease-out forwards; }
+    @keyframes floatSlow { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-8px)} }
+    .animate-float { animation: floatSlow 5s ease-in-out infinite; }
+    @keyframes pop { 0%{transform:scale(.6);opacity:.3} 60%{transform:scale(1.08);opacity:1} 100%{transform:scale(1)} }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148,163,184,.35); border-radius: 9999px; }
+
+    .opt {
+      padding: 10px 14px; border-radius: 14px; font-size: 13px; font-weight: 700; transition: all .18s ease;
+      background: rgba(148,163,184,.14); border: 1.5px solid rgba(148,163,184,.25); color: inherit; cursor: pointer;
+    }
+    .opt:hover { transform: translateY(-1px); border-color: #8b5cf6; }
+    .opt.sel { background: linear-gradient(135deg,#7c3aed,#4f46e5); color: #fff; border-color: transparent; box-shadow: 0 8px 20px rgba(124,58,237,.4); }
+
+    .player-card { transition: all .2s ease; border: 2px solid transparent; }
+    .player-card.active { border-color: #8b5cf6; box-shadow: 0 8px 22px rgba(124,58,237,.35); transform: translateY(-2px); }
+    .dark .player-card.active { border-color: #22d3ee; box-shadow: 0 8px 22px rgba(6,182,212,.3); }
+
+    .board-wrap { position: relative; border-radius: 28px; padding: 14px; background: linear-gradient(135deg, rgba(124,58,237,.35), rgba(6,182,212,.3)); }
+    #board { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: min(76vw, 330px); }
+    .cell {
+      aspect-ratio: 1 / 1; border-radius: 20px; display: flex; align-items: center; justify-content: center;
+      background: rgba(148,163,184,.12); border: 2px solid rgba(148,163,184,.25);
+      font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: clamp(40px, 13vw, 76px); line-height: 1;
+      cursor: pointer; transition: transform .18s ease, border-color .18s ease, background .18s ease;
+    }
+    .cell:hover:not(:disabled) { transform: translateY(-2px); border-color: #8b5cf6; background: rgba(124,58,237,.12); }
+    .cell:disabled { cursor: default; opacity: 1; }
+    .cell.x { color: #7c3aed; }
+    .cell.o { color: #0891b2; }
+    .dark .cell.x { color: #a78bfa; }
+    .dark .cell.o { color: #22d3ee; }
+    .cell.x.pop, .cell.o.pop { animation: pop .3s ease-out; }
+    .cell.win {
+      background: linear-gradient(135deg, rgba(124,58,237,.35), rgba(6,182,212,.3));
+      border-color: #22d3ee; box-shadow: 0 0 24px rgba(34,211,238,.4);
+    }
+
+    .modal-back { position: fixed; inset: 0; z-index: 80; background: rgba(2,6,23,.72); backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; padding: 16px; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-[#070b14] dark:text-slate-100 transition-colors duration-300 min-h-screen">
+
+  <div id="toastContainer" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 max-w-xs w-full pointer-events-none px-2"></div>
+
+  <!-- HEADER -->
+  <header class="relative z-20 w-full max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+    <div class="flex items-center gap-3 min-w-0">
+      <a href="index.html" class="p-2.5 rounded-xl glass hover:scale-105 transition shrink-0" title="Back to GameX Lobby">
+        <i class="fa-solid fa-arrow-left text-violet-500 dark:text-cyan-400"></i>
+      </a>
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-violet-600 via-indigo-600 to-cyan-500 flex items-center justify-center shadow-lg shadow-violet-500/30 shrink-0">
+          <svg class="w-6 h-6 text-white" viewBox="0 0 32 32" fill="none">
+            <path d="M8 9L14 16L8 23" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M24 9L18 16L24 23" stroke="#67e8f9" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="16" cy="16" r="2.2" fill="white"/>
+          </svg>
+        </div>
+        <span class="font-display font-bold text-xl sm:text-2xl tracking-tight truncate">Game<span class="text-transparent bg-clip-text bg-gradient-to-r from-violet-500 to-cyan-400">X</span>
+          <span class="text-slate-400 font-medium mx-1">/</span> Tic Tac Toe</span>
+      </div>
+    </div>
+    <div class="flex items-center gap-2 shrink-0">
+      <span id="guestBadge" class="hidden px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-500 text-[11px] font-bold">Guest</span>
+      <button id="roomChip" onclick="copyRoomCode()" class="hidden px-3 py-2 rounded-xl bg-violet-500/15 text-violet-600 dark:text-violet-300 font-mono font-bold text-xs hover:bg-violet-500/25 transition items-center gap-2" title="Copy room code">
+        <span id="roomChipCode">GMX-000</span> <i class="fa-regular fa-copy"></i>
+      </button>
+      <button onclick="toggleSound()" class="sound-toggle-btn p-2.5 rounded-xl glass hover:scale-105 transition" title="Toggle Sound FX">
+        <i class="fa-solid fa-volume-high text-violet-500"></i>
+      </button>
+      <button onclick="toggleTheme()" class="theme-toggle-btn p-2.5 rounded-xl glass hover:scale-105 transition" title="Toggle Light/Dark Theme">
+        <i class="fa-solid fa-moon text-indigo-500 dark:text-cyan-400"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- ================= SETUP SCREEN ================= -->
+  <section id="setupScreen" class="relative z-10 cyber-grid min-h-[calc(100vh-72px)] px-4 sm:px-6 py-6">
+    <div class="max-w-md mx-auto glass rounded-3xl p-6 sm:p-7 space-y-6 neon-glow fade-in-up">
+      <div class="text-center space-y-1">
+        <div class="font-display text-5xl font-bold tracking-tight">
+          <span class="text-violet-600 dark:text-violet-400">X</span><span class="text-slate-400 mx-2">&amp;</span><span class="text-cyan-600 dark:text-cyan-300">O</span>
+        </div>
+        <p class="text-sm text-slate-500 dark:text-slate-400">Get three in a row before your rival does.</p>
+      </div>
+
+      <div class="space-y-2">
+        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Game Mode</h3>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <button class="opt text-left" data-mode="ai"><i class="fa-solid fa-robot mr-2"></i>vs Computer<div class="text-[11px] font-medium opacity-75 mt-0.5">Play against the AI</div></button>
+          <button class="opt text-left" data-mode="local"><i class="fa-solid fa-user-group mr-2"></i>Local 2 Player<div class="text-[11px] font-medium opacity-75 mt-0.5">Share one device</div></button>
+          <button class="opt text-left" data-mode="room"><i class="fa-solid fa-door-open mr-2"></i>Online Room<div class="text-[11px] font-medium opacity-75 mt-0.5">Play with friends</div></button>
+        </div>
+      </div>
+
+      <div id="aiOptions" class="space-y-6">
+        <div class="space-y-2">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Your Symbol</h3>
+          <div class="grid grid-cols-2 gap-2.5">
+            <button class="opt" data-sym="X"><i class="fa-solid fa-xmark mr-1.5"></i>Play as X (go first)</button>
+            <button class="opt" data-sym="O"><i class="fa-regular fa-circle mr-1.5"></i>Play as O</button>
+          </div>
+        </div>
+        <div class="space-y-2">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Difficulty</h3>
+          <div class="grid grid-cols-2 gap-2.5">
+            <button class="opt" data-diff="easy"><i class="fa-solid fa-seedling mr-1.5"></i>Easy</button>
+            <button class="opt" data-diff="hard"><i class="fa-solid fa-fire mr-1.5"></i>Hard</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="roomBox" class="hidden space-y-3">
+        <div class="flex gap-2">
+          <input id="roomCodeInput" type="text" maxlength="7" placeholder="GMX-7A9"
+            class="flex-1 min-w-0 px-4 py-2.5 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 text-sm font-mono uppercase outline-none focus:ring-2 focus:ring-violet-500" />
+          <button id="roomJoinBtn" class="px-4 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-semibold text-sm transition">Join</button>
+        </div>
+        <button id="roomCreateBtn" class="w-full py-3 rounded-xl neon-btn text-white font-semibold text-sm"><i class="fa-solid fa-wand-magic-sparkles mr-1.5"></i>Create Room</button>
+        <p class="text-[11px] text-slate-500 dark:text-slate-400">Create a room and send the code to a friend. Two players take the seats; anyone else who joins watches.</p>
+      </div>
+
+      <button id="startBtn" class="w-full py-3.5 rounded-xl neon-btn text-white font-bold text-sm"><i class="fa-solid fa-play mr-2"></i>Start Game</button>
+      <a href="index.html" class="block text-center text-xs font-semibold text-violet-500 dark:text-cyan-400 hover:underline">Back to GameX Lobby</a>
+    </div>
+  </section>
+
+  <!-- ================= GAME SCREEN ================= -->
+  <section id="gameScreen" class="hidden relative z-10 cyber-grid min-h-[calc(100vh-72px)] px-3 sm:px-6 py-4">
+    <div class="max-w-xl mx-auto space-y-5">
+      <div class="text-center">
+        <span id="modeLabel" class="inline-block text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-md bg-violet-500/10 dark:bg-cyan-500/15 text-violet-600 dark:text-cyan-300">vs Computer</span>
+      </div>
+
+      <div class="grid grid-cols-3 gap-3">
+        <div id="cardX" class="player-card glass rounded-2xl p-3 text-center">
+          <div id="nameX" class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Player X</div>
+          <div class="font-display text-3xl font-bold text-violet-600 dark:text-violet-400">X</div>
+          <div class="text-sm font-semibold">Wins <span id="scoreX">0</span></div>
+        </div>
+        <div class="glass rounded-2xl p-3 text-center flex flex-col justify-center">
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Draws</div>
+          <div class="font-display text-3xl font-bold text-slate-700 dark:text-slate-200" id="scoreDraw">0</div>
+        </div>
+        <div id="cardO" class="player-card glass rounded-2xl p-3 text-center">
+          <div id="nameO" class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Player O</div>
+          <div class="font-display text-3xl font-bold text-cyan-600 dark:text-cyan-300">O</div>
+          <div class="text-sm font-semibold">Wins <span id="scoreO">0</span></div>
+        </div>
+      </div>
+
+      <div id="status" class="text-center font-semibold text-sm min-h-[1.5rem]"></div>
+
+      <div class="board-wrap mx-auto w-max">
+        <div id="board"></div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2.5">
+        <button id="restartBtn" onclick="restartGame()" class="py-3 rounded-xl glass font-bold text-sm"><i class="fa-solid fa-rotate-right mr-1.5"></i>Restart</button>
+        <button id="menuBtn" onclick="quitToMenu()" class="py-3 rounded-xl glass font-bold text-sm"><i class="fa-solid fa-sliders mr-1.5"></i>Change Mode</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= RESULT MODAL ================= -->
+  <div id="winModal" class="hidden modal-back">
+    <div class="glass rounded-3xl p-7 max-w-sm w-full space-y-4 text-center neon-glow fade-in-up">
+      <div id="resIcon" class="w-20 h-20 mx-auto rounded-3xl flex items-center justify-center text-4xl text-white animate-float">
+        <i id="resIconI" class="fa-solid fa-trophy"></i>
+      </div>
+      <div>
+        <div id="resKicker" class="text-xs font-bold uppercase tracking-widest text-amber-500">Result</div>
+        <h2 id="resTitle" class="font-display text-3xl font-bold mt-1">Result</h2>
+        <p id="resSub" class="text-sm text-slate-500 dark:text-slate-400 mt-1"></p>
+      </div>
+      <div class="grid grid-cols-2 gap-2.5 pt-1">
+        <button id="winAgainBtn" onclick="playAgain()" class="py-3 rounded-xl neon-btn text-white font-bold text-sm"><i class="fa-solid fa-rotate-right mr-1.5"></i>Play Again</button>
+        <button onclick="quitToMenu()" class="py-3 rounded-xl glass font-bold text-sm">Menu</button>
+      </div>
+      <a href="index.html" class="block text-xs font-semibold text-violet-500 dark:text-cyan-400 hover:underline">Back to GameX Lobby</a>
+    </div>
+  </div>
+
+  <script>
+    /* =====================================================================
+     * SUPABASE (same project as Ludo; used only for Online Room play)
+     * ===================================================================== */
+    const SUPABASE_CONFIG = {
+      url: "https://kzojsfcfxcoramooaqrp.supabase.co",
+      anonKey: "sb_publishable_dJi129jroOXLguznI5WjBw_BocbmrqS"
+    };
+    const sb = (window.supabase && SUPABASE_CONFIG.url && SUPABASE_CONFIG.anonKey)
+      ? window.supabase.createClient(SUPABASE_CONFIG.url, SUPABASE_CONFIG.anonKey, { realtime: { params: { eventsPerSecond: 20 } } })
+      : null;
+
+    /* ---------------------- HELPERS ---------------------- */
+    const $ = id => document.getElementById(id);
+    const LINES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+    function loadStorage(key, fallback) { try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : fallback; } catch (e) { return fallback; } }
+    const other = s => (s === 'X' ? 'O' : 'X');
+    const empties = b => b.reduce((acc, v, i) => (v ? acc : acc.concat(i)), []);
+    function findWin(b) {
+      for (const line of LINES) {
+        const [a, c, d] = line;
+        if (b[a] && b[a] === b[c] && b[a] === b[d]) return { sym: b[a], line };
+      }
+      return null;
+    }
+
+    /* ---------------------- IDENTITY ---------------------- */
+    const params = new URLSearchParams(location.search);
+    const urlRoom = (params.get('room') || '').trim().toUpperCase();
+    const guestParam = ['1', 'true'].includes((params.get('guest') || '').toLowerCase());
+    const storedSession = loadStorage('gamex_session', null);
+    let guestName = sessionStorage.getItem('gamex_ttt_guest');
+    if (!guestName) {
+      guestName = `Guest_${Math.floor(1000 + Math.random() * 9000)}`;
+      sessionStorage.setItem('gamex_ttt_guest', guestName);
+    }
+    const me = (() => {
+      const isGuest = guestParam || !storedSession || storedSession.isGuest;
+      const name = isGuest ? guestName : (storedSession.username || guestName);
+      return {
+        id: (crypto.randomUUID ? crypto.randomUUID() : 'p' + Date.now() + Math.random().toString(16).slice(2)),
+        name, isGuest
+      };
+    })();
+
+    /* ---------------------- GAME STATE ---------------------- */
+    const cfg = { mode: 'ai', human: 'X', diff: 'hard' };   // mode: ai | local | room
+    let scores = { X: 0, O: 0, draw: 0 };
+    let board = Array(9).fill(null), turn = 'X', over = false, busy = false, timers = [];
+    let winLine = null, result = null, lastIdx = null;     // result: null | 'X' | 'O' | 'draw'
+    let round = 0, shownRound = -1;
+    let seats = { X: null, O: null };                       // room only: player ids
+    let channel = null, roomCode = null, roster = [];       // room only
+
+    /* ---------------------- AI ---------------------- */
+    // Full minimax: Hard never loses. Easy plays random moves.
+    function minimax(b, player, ai, depth) {
+      const w = findWin(b);
+      if (w) return w.sym === ai ? 10 - depth : depth - 10;
+      const free = empties(b);
+      if (!free.length) return 0;
+      const scoresList = free.map(i => {
+        b[i] = player;
+        const s = minimax(b, other(player), ai, depth + 1);
+        b[i] = null;
+        return s;
+      });
+      return player === ai ? Math.max(...scoresList) : Math.min(...scoresList);
+    }
+    function bestMove(b, ai) {
+      let best = -Infinity, move = null;
+      for (const i of empties(b)) {
+        b[i] = ai;
+        const s = minimax(b, other(ai), ai, 1);
+        b[i] = null;
+        if (s > best) { best = s; move = i; }
+      }
+      return move;
+    }
+    function randomMove() {
+      const free = empties(board);
+      return free[Math.floor(Math.random() * free.length)];
+    }
+
+    /* ---------------------- SOUND ---------------------- */
+    const SoundFX = {
+      enabled: true, ctx: null,
+      tone(freq, dur = 0.12, type = 'sine', vol = 0.08, when = 0) {
+        if (!this.enabled) return;
+        try {
+          this.ctx = this.ctx || new (window.AudioContext || window.webkitAudioContext)();
+          const t0 = this.ctx.currentTime + when;
+          const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+          o.type = type; o.frequency.setValueAtTime(freq, t0);
+          g.gain.setValueAtTime(vol, t0);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+          o.connect(g); g.connect(this.ctx.destination);
+          o.start(t0); o.stop(t0 + dur + 0.02);
+        } catch (e) {}
+      },
+      click() { this.tone(520, 0.06, 'triangle', 0.05); },
+      place() { this.tone(660, 0.12, 'sine', 0.09); },
+      win()   { [523, 659, 784].forEach((f, i) => this.tone(f, 0.18, 'triangle', 0.09, i * 0.12)); },
+      lose()  { [392, 311].forEach((f, i) => this.tone(f, 0.22, 'sawtooth', 0.05, i * 0.16)); },
+      draw()  { this.tone(440, 0.2, 'triangle', 0.06); }
+    };
+
+    /* ---------------------- TOAST ---------------------- */
+    function showToast(msg, type = 'info') {
+      const c = $('toastContainer');
+      const t = document.createElement('div');
+      const color = type === 'error' ? 'border-rose-500/50 text-rose-500' : type === 'success' ? 'border-emerald-500/50 text-emerald-600 dark:text-emerald-300' : 'border-violet-500/50 text-violet-600 dark:text-cyan-300';
+      t.className = `glass rounded-xl px-4 py-3 text-sm font-semibold border ${color} pointer-events-auto`;
+      t.textContent = msg;
+      c.appendChild(t);
+      setTimeout(() => { t.style.opacity = '0'; t.style.transition = 'opacity .25s'; setTimeout(() => t.remove(), 250); }, 2600);
+    }
+
+    /* ---------------------- ROOM HELPERS ---------------------- */
+    function generateRoomCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = 'GMX-';
+      for (let i = 0; i < 3; i++) code += chars[Math.floor(Math.random() * chars.length)];
+      return code;
+    }
+    // The first player to join (roster[0]) is the host and runs the game.
+    function isHost() { return roster.length > 0 && roster[0].id === me.id; }
+    function mySym() {
+      if (cfg.mode !== 'room') return null;
+      return seats.X === me.id ? 'X' : (seats.O === me.id ? 'O' : null);
+    }
+    function displayName(id) {
+      if (!id) return 'Waiting…';
+      if (id === me.id) return 'You';
+      const p = roster.find(r => r.id === id);
+      return p ? p.name : 'Player';
+    }
+    function copyRoomCode() {
+      if (!roomCode) return;
+      const done = () => showToast('Room code copied!', 'success');
+      if (navigator.clipboard) navigator.clipboard.writeText(roomCode).then(done).catch(() => showToast(`Room code: ${roomCode}`, 'info'));
+      else showToast(`Room code: ${roomCode}`, 'info');
+    }
+    function updateRoomChip() {
+      const chip = $('roomChip');
+      if (cfg.mode === 'room' && roomCode) {
+        $('roomChipCode').textContent = roomCode;
+        chip.classList.remove('hidden');
+        chip.classList.add('flex');
+      } else {
+        chip.classList.add('hidden');
+        chip.classList.remove('flex');
+      }
+    }
+
+    function leaveRoom() {
+      if (channel && sb) { try { sb.removeChannel(channel); } catch (e) {} }
+      channel = null; roomCode = null; roster = []; seats = { X: null, O: null };
+      updateRoomChip();
+    }
+
+    async function joinRoom(code) {
+      if (!sb) { showToast('Online play needs an internet connection (Supabase did not load).', 'error'); return; }
+      leaveRoom();
+      cfg.mode = 'room';
+      roomCode = code;
+      scores = { X: 0, O: 0, draw: 0 };
+      board = Array(9).fill(null); turn = 'X'; over = false; winLine = null; result = null; lastIdx = null;
+      round = 0; shownRound = -1;
+      $('roomCodeInput').value = code;
+
+      const ch = sb.channel(`tictactoe:${code}`, { config: { broadcast: { self: false }, presence: { key: me.id } } });
+      channel = ch;
+      ch.on('presence', { event: 'sync' }, onPresence);
+      ch.on('broadcast', { event: 'ttt' }, ({ payload }) => onRemote(payload));
+      ch.subscribe(async status => {
+        if (status === 'SUBSCRIBED') {
+          await ch.track({ id: me.id, name: me.name, ts: Date.now() });
+          updateRoomChip();
+          showGameScreen();
+          showToast(`Joined room ${code}`, 'success');
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          showToast('Could not connect to the room. Check your connection.', 'error');
+        }
+      });
+    }
+
+    function onPresence() {
+      if (!channel) return;
+      const st = channel.presenceState();
+      roster = Object.values(st).map(arr => arr[0]).filter(Boolean).sort((a, b) => a.ts - b.ts);
+      if (isHost()) {
+        const nx = roster[0] ? roster[0].id : null;
+        const no = roster[1] ? roster[1].id : null;
+        if (seats.X !== nx || seats.O !== no) {
+          seats = { X: nx, O: no };
+          startRound();        // seats changed: fresh round, state is broadcast
+        } else {
+          broadcastState();    // someone joined or left as a spectator: sync them
+        }
+      }
+      renderAll();
+    }
+
+    function sendEvent(payload) {
+      if (channel) channel.send({ type: 'broadcast', event: 'ttt', payload });
+    }
+    function broadcastState() {
+      sendEvent({ t: 'state', s: { board, turn, over, winLine, result, scores, seats, round, last: lastIdx } });
+    }
+    function onRemote(msg) {
+      if (!msg) return;
+      if (msg.t === 'state') {
+        if (!isHost()) applyState(msg.s);
+      } else if (msg.t === 'move') {
+        if (isHost()) hostMove(msg.from, msg.i);
+      }
+    }
+    function applyState(s) {
+      if (s.round !== round) { clearTimers(); $('winModal').classList.add('hidden'); }
+      board = s.board; turn = s.turn; over = s.over; winLine = s.winLine; result = s.result;
+      scores = s.scores; seats = s.seats; round = s.round; lastIdx = s.last;
+      commit();
+    }
+
+    /* ---------------------- BOARD & RENDERING ---------------------- */
+    function buildBoard() {
+      const el = $('board');
+      el.innerHTML = '';
+      for (let i = 0; i < 9; i++) {
+        const btn = document.createElement('button');
+        btn.className = 'cell';
+        btn.setAttribute('aria-label', `Square ${i + 1}`);
+        btn.addEventListener('click', () => onCellClick(i));
+        el.appendChild(btn);
+      }
+    }
+    function renderBoard() {
+      document.querySelectorAll('.cell').forEach((btn, i) => {
+        const v = board[i];
+        let cls = 'cell';
+        if (v) cls += ' ' + v.toLowerCase();
+        if (winLine && winLine.includes(i)) cls += ' win';
+        if (i === lastIdx) cls += ' pop';
+        btn.className = cls;
+        btn.textContent = v || '';
+        btn.disabled = !!v || over;
+      });
+    }
+    function renderNames() {
+      if (cfg.mode === 'room') {
+        $('nameX').textContent = displayName(seats.X);
+        $('nameO').textContent = displayName(seats.O);
+        $('modeLabel').textContent = `Room ${roomCode || ''}`;
+      } else if (cfg.mode === 'ai') {
+        $('nameX').textContent = cfg.human === 'X' ? 'You' : 'Computer';
+        $('nameO').textContent = cfg.human === 'O' ? 'You' : 'Computer';
+        $('modeLabel').textContent = `vs Computer · ${cfg.diff === 'hard' ? 'Hard' : 'Easy'}`;
+      } else {
+        $('nameX').textContent = 'Player X';
+        $('nameO').textContent = 'Player O';
+        $('modeLabel').textContent = 'Local 2 Player';
+      }
+    }
+    function renderScores() {
+      $('scoreX').textContent = scores.X;
+      $('scoreO').textContent = scores.O;
+      $('scoreDraw').textContent = scores.draw;
+    }
+    function renderTurnCards() {
+      $('cardX').classList.toggle('active', !over && turn === 'X');
+      $('cardO').classList.toggle('active', !over && turn === 'O');
+    }
+    function resultText() {
+      if (result === 'draw') return "It's a draw";
+      if (cfg.mode === 'room') {
+        const mine = mySym();
+        if (mine === result) return 'You win!';
+        return `${displayName(seats[result])} wins${mine ? '' : '!'}`;
+      }
+      if (cfg.mode === 'ai') return result === cfg.human ? 'You win!' : 'Computer wins';
+      return `Player ${result} wins!`;
+    }
+    function renderStatus() {
+      const el = $('status');
+      let text, cls = 'text-center font-semibold text-sm min-h-[1.5rem] text-slate-700 dark:text-slate-200';
+      if (over) {
+        text = resultText();
+        cls = 'text-center font-bold text-base min-h-[1.5rem] text-violet-600 dark:text-cyan-300';
+      } else if (cfg.mode === 'room') {
+        const mine = mySym();
+        if (!seats.X || !seats.O) text = 'Waiting for a friend to join… share the room code';
+        else if (!mine) text = `Spectating · ${displayName(seats[turn])}'s turn`;
+        else if (turn === mine) text = 'Your turn';
+        else text = `${displayName(seats[turn])}'s turn`;
+      } else if (cfg.mode === 'ai') {
+        text = turn === cfg.human ? 'Your turn' : 'Computer is thinking…';
+      } else {
+        text = `Player ${turn}'s turn`;
+      }
+      el.textContent = text;
+      el.className = cls;
+    }
+    function renderControls() {
+      const room = cfg.mode === 'room';
+      const host = isHost();
+      $('restartBtn').classList.toggle('hidden', room && !host);
+      $('winAgainBtn').classList.toggle('hidden', room && !host);
+      $('menuBtn').innerHTML = room
+        ? '<i class="fa-solid fa-right-from-bracket mr-1.5"></i>Leave Room'
+        : '<i class="fa-solid fa-sliders mr-1.5"></i>Change Mode';
+    }
+    function renderAll() {
+      renderBoard();
+      renderNames();
+      renderScores();
+      renderTurnCards();
+      renderStatus();
+      renderControls();
+    }
+
+    /* ---------------------- FLOW ---------------------- */
+    function clearTimers() {
+      timers.forEach(clearTimeout);
+      timers = [];
+      busy = false;
+    }
+    function isAiTurn() {
+      return cfg.mode === 'ai' && turn !== cfg.human;
+    }
+    // Every change of state goes through here: render, show result, sync or run AI.
+    function commit() {
+      renderAll();
+      if (result && shownRound !== round) endGame();
+      if (cfg.mode === 'room') {
+        if (isHost()) broadcastState();
+      } else {
+        maybeAiTurn();
+      }
+    }
+    function startRound() {
+      clearTimers();
+      $('winModal').classList.add('hidden');
+      board = Array(9).fill(null);
+      turn = 'X'; over = false; winLine = null; result = null; lastIdx = null;
+      round++;
+      commit();
+    }
+    function showGameScreen() {
+      $('setupScreen').classList.add('hidden');
+      $('gameScreen').classList.remove('hidden');
+      renderAll();
+    }
+    function maybeAiTurn() {
+      if (over || !isAiTurn()) return;
+      busy = true;
+      renderStatus();
+      const t = setTimeout(() => {
+        const ai = other(cfg.human);
+        const move = cfg.diff === 'hard' ? bestMove(board, ai) : randomMove();
+        busy = false;
+        play(move);
+      }, 450);
+      timers.push(t);
+    }
+
+    function onCellClick(i) {
+      if (over || busy || board[i]) return;
+      if (cfg.mode === 'room') {
+        const mine = mySym();
+        if (!mine || mine !== turn || !seats.X || !seats.O) return;
+        if (isHost()) hostMove(me.id, i);
+        else sendEvent({ t: 'move', from: me.id, i });
+        return;
+      }
+      if (isAiTurn()) return;
+      play(i);
+    }
+
+    // Host-only in rooms: accept a move only from the player whose turn it is.
+    function hostMove(from, i) {
+      if (over || !seats.X || !seats.O) return;
+      if (seats[turn] !== from) return;
+      if (board[i]) return;
+      play(i);
+    }
+
+    function play(i) {
+      const sym = turn;
+      board[i] = sym;
+      lastIdx = i;
+      SoundFX.place();
+      const w = findWin(board);
+      if (w) {
+        over = true; winLine = w.line; result = w.sym; scores[w.sym]++;
+      } else if (!empties(board).length) {
+        over = true; winLine = null; result = 'draw'; scores.draw++;
+      } else {
+        turn = other(sym);
+      }
+      commit();
+    }
+
+    function endGame() {
+      shownRound = round;
+      const mine = cfg.mode === 'ai' ? cfg.human : (cfg.mode === 'room' ? mySym() : null);
+      const gold = 'linear-gradient(135deg,#fbbf24,#f59e0b)';
+      const violet = 'linear-gradient(135deg,#7c3aed,#06b6d4)';
+      const slate = 'linear-gradient(135deg,#64748b,#334155)';
+      let kicker, icon, iconBg, sub;
+
+      if (result === 'draw') {
+        kicker = 'Draw'; icon = 'fa-handshake'; iconBg = slate;
+        sub = 'Nobody completed a line this round.';
+        SoundFX.draw();
+      } else if (mine === null) {
+        kicker = 'Winner'; icon = 'fa-trophy'; iconBg = gold;
+        sub = `${result} completed the line.`;
+        SoundFX.win();
+      } else if (mine === result) {
+        kicker = 'Victory'; icon = 'fa-trophy'; iconBg = gold;
+        sub = 'Nicely played.';
+        SoundFX.win();
+      } else {
+        kicker = 'Defeat'; icon = cfg.mode === 'ai' ? 'fa-robot' : 'fa-flag'; iconBg = violet;
+        sub = 'Better luck next round.';
+        SoundFX.lose();
+      }
+
+      const title = resultText();
+      const t = setTimeout(() => {
+        $('resKicker').textContent = kicker;
+        $('resTitle').textContent = title;
+        $('resSub').textContent = sub;
+        $('resIcon').style.background = iconBg;
+        $('resIconI').className = `fa-solid ${icon}`;
+        $('winModal').classList.remove('hidden');
+      }, 900);
+      timers.push(t);
+    }
+
+    function restartGame() {
+      if (cfg.mode === 'room' && !isHost()) return;
+      SoundFX.click();
+      startRound();
+    }
+    function playAgain() {
+      if (cfg.mode === 'room' && !isHost()) return;
+      SoundFX.click();
+      startRound();
+    }
+    function quitToMenu() {
+      SoundFX.click();
+      clearTimers();
+      over = false;
+      $('winModal').classList.add('hidden');
+      $('gameScreen').classList.add('hidden');
+      $('setupScreen').classList.remove('hidden');
+      if (cfg.mode === 'room') leaveRoom();
+      syncSetupUI();
+    }
+
+    /* ---------------------- SETUP ---------------------- */
+    function syncSetupUI() {
+      document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('sel', b.dataset.mode === cfg.mode));
+      document.querySelectorAll('[data-sym]').forEach(b => b.classList.toggle('sel', b.dataset.sym === cfg.human));
+      document.querySelectorAll('[data-diff]').forEach(b => b.classList.toggle('sel', b.dataset.diff === cfg.diff));
+      $('aiOptions').classList.toggle('hidden', cfg.mode !== 'ai');
+      $('roomBox').classList.toggle('hidden', cfg.mode !== 'room');
+      $('startBtn').classList.toggle('hidden', cfg.mode === 'room');
+    }
+    document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => {
+      SoundFX.click(); cfg.mode = b.dataset.mode; syncSetupUI();
+    }));
+    document.querySelectorAll('[data-sym]').forEach(b => b.addEventListener('click', () => {
+      SoundFX.click(); cfg.human = b.dataset.sym; syncSetupUI();
+    }));
+    document.querySelectorAll('[data-diff]').forEach(b => b.addEventListener('click', () => {
+      SoundFX.click(); cfg.diff = b.dataset.diff; syncSetupUI();
+    }));
+    $('startBtn').addEventListener('click', () => {
+      SoundFX.click();
+      scores = { X: 0, O: 0, draw: 0 };
+      showGameScreen();
+      startRound();
+    });
+    $('roomCreateBtn').addEventListener('click', () => {
+      SoundFX.click();
+      joinRoom(generateRoomCode());
+    });
+    $('roomJoinBtn').addEventListener('click', () => {
+      SoundFX.click();
+      const code = $('roomCodeInput').value.trim().toUpperCase();
+      if (!code) { showToast('Enter a room code first.', 'error'); return; }
+      joinRoom(code);
+    });
+
+    /* ---------------------- THEME & SOUND ---------------------- */
+    function applyThemeIcons(isDark) {
+      document.querySelectorAll('.theme-toggle-btn i').forEach(i => {
+        i.className = isDark ? 'fa-solid fa-sun text-amber-400' : 'fa-solid fa-moon text-indigo-500';
+      });
+    }
+    function toggleTheme() {
+      SoundFX.click();
+      const isDark = document.documentElement.classList.toggle('dark');
+      localStorage.setItem('gamex_theme', isDark ? 'dark' : 'light');
+      applyThemeIcons(isDark);
+    }
+    function toggleSound() {
+      SoundFX.enabled = !SoundFX.enabled;
+      if (SoundFX.enabled) SoundFX.click();
+      document.querySelectorAll('.sound-toggle-btn i').forEach(i => {
+        i.className = SoundFX.enabled ? 'fa-solid fa-volume-high text-violet-500' : 'fa-solid fa-volume-xmark text-slate-400';
+      });
+      showToast(SoundFX.enabled ? 'Sound FX enabled' : 'Sound FX muted', 'info');
+    }
+
+    /* ---------------------- INIT ---------------------- */
+    window.addEventListener('DOMContentLoaded', () => {
+      const light = localStorage.getItem('gamex_theme') === 'light';
+      if (light) document.documentElement.classList.remove('dark');
+      applyThemeIcons(!light);
+      buildBoard();
+      if (me.isGuest) $('guestBadge').classList.remove('hidden');
+      syncSetupUI();
+      renderAll();
+      if (urlRoom) {
+        cfg.mode = 'room';
+        syncSetupUI();
+        if (sb) joinRoom(urlRoom);
+        else showToast('Room code loaded. Online play needs an internet connection.', 'info');
+      }
+    });
+  </script>
+<script src="gamex-hub.js" data-game="tic-tac-toe"></script>
+</body>
+</html>

@@ -1,0 +1,1624 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Bike Racing — GameX</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'], display: ['Space Grotesk', 'sans-serif'] },
+          colors: { brand: { violet: '#7c3aed', cyan: '#06b6d4', indigo: '#4f46e5', neon: '#a855f7' } }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    html, body { height: 100%; }
+    body { font-family: 'Inter', sans-serif; overflow: hidden; -webkit-tap-highlight-color: transparent; }
+    .font-display { font-family: 'Space Grotesk', sans-serif; }
+
+    .glass { background: rgba(255,255,255,0.72); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid rgba(255,255,255,0.5); }
+    .dark .glass { background: rgba(15,23,42,0.72); border: 1px solid rgba(148,163,184,0.14); }
+
+    .cyber-grid {
+      background-image: linear-gradient(to right, rgba(99,102,241,0.08) 1px, transparent 1px), linear-gradient(to bottom, rgba(99,102,241,0.08) 1px, transparent 1px);
+      background-size: 44px 44px;
+    }
+    .dark .cyber-grid {
+      background-image: linear-gradient(to right, rgba(139,92,246,0.1) 1px, transparent 1px), linear-gradient(to bottom, rgba(6,182,212,0.08) 1px, transparent 1px);
+    }
+
+    .neon-btn { background: linear-gradient(135deg,#7c3aed 0%,#4f46e5 50%,#06b6d4 100%); background-size: 200% 200%; transition: all .3s ease; }
+    .neon-btn:hover:not(:disabled) { background-position: right center; transform: translateY(-1px); box-shadow: 0 8px 25px rgba(124,58,237,.42); }
+    .neon-btn:disabled { opacity: .45; cursor: not-allowed; }
+
+    .opt {
+      padding: 10px 14px; border-radius: 14px; font-size: 13px; font-weight: 700; transition: all .18s ease;
+      background: rgba(148,163,184,.14); border: 1.5px solid rgba(148,163,184,.25); color: inherit; cursor: pointer;
+    }
+    .opt:hover { transform: translateY(-1px); border-color: #8b5cf6; }
+    .opt.sel { background: linear-gradient(135deg,#7c3aed,#4f46e5); color: #fff; border-color: transparent; box-shadow: 0 8px 20px rgba(124,58,237,.4); }
+
+    .hud-panel { background: rgba(7,11,20,.74); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid rgba(148,163,184,.18); color: #e2e8f0; }
+
+    .kbd { display: inline-block; min-width: 22px; padding: 1px 6px; border-radius: 6px; background: rgba(148,163,184,.18); border: 1px solid rgba(148,163,184,.3); font-family: ui-monospace, monospace; font-size: 11px; text-align: center; }
+
+    .popup { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 24px; text-shadow: 0 0 14px rgba(124,58,237,.8); animation: popIn 1.4s ease-out forwards; white-space: nowrap; }
+    @keyframes popIn { 0% { opacity: 0; transform: translateY(12px) scale(.9); } 15% { opacity: 1; transform: translateY(0) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(-22px); } }
+
+    #countdown { font-family: 'Space Grotesk', sans-serif; }
+    .cd-pop { animation: cdPop .9s ease-out; }
+    @keyframes cdPop { 0% { transform: scale(1.6); opacity: 0; } 30% { opacity: 1; } 100% { transform: scale(.9); opacity: 0; } }
+
+    .toast { animation: fadeIn .3s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
+
+    /* Compact layout for phones and narrow windows (body gets class "touch") */
+    body.touch header button, body.touch header a { padding: 8px; }
+    body.touch .brand-title { display: none; }
+    body.touch .hud-speed { top: 10px; left: 10px; width: 124px; padding: 10px; }
+    body.touch .hud-speed #hudSpeed { font-size: 2.4rem; }
+    body.touch .hud-mode { top: 124px; left: 10px; transform: none; width: 124px; min-width: 0; padding: 8px 10px; }
+    body.touch .hud-mode #hudMain { font-size: 1.3rem; }
+    body.touch .hud-mode #hudMode { font-size: 10px; }
+    body.touch #hudSub { display: none; }
+    body.touch .mini-box { top: 60px; bottom: auto; right: 10px; }
+    body.touch #mini { width: 80px !important; height: 80px !important; }
+    body.touch .side-col { top: 170px; right: 10px; width: 150px; }
+    body.touch #hintBox { display: none; }
+
+    #touchPad .tb {
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+      border-radius: 18px; font-size: 11px; font-weight: 800; letter-spacing: .05em;
+      background: rgba(7,11,20,.82); border: 1.5px solid rgba(148,163,184,.35); color: #e2e8f0;
+      user-select: none; touch-action: none;
+    }
+    #touchPad .tb i { font-size: 22px; }
+    #touchPad .tb.on { background: linear-gradient(135deg,#7c3aed,#06b6d4); border-color: transparent; }
+    @media (max-width: 399px) {
+      body.touch #touchPad .tb { width: 60px !important; height: 120px !important; font-size: 10px; }
+      body.touch #touchPad .tb[data-touch="gas"] { width: 76px !important; }
+    }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: rgba(148,163,184,.35); border-radius: 9999px; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-[#070b14] dark:text-slate-100 transition-colors duration-300 flex flex-col">
+
+  <div id="toastContainer" class="fixed top-4 left-1/2 -translate-x-1/2 z-[100] flex flex-col gap-2 w-[min(90vw,380px)] pointer-events-none"></div>
+
+  <!-- HEADER -->
+  <header class="relative z-20 w-full px-4 sm:px-6 py-3 flex items-center justify-between gap-3 shrink-0">
+    <div class="flex items-center gap-3">
+      <a href="index.html" class="p-2.5 rounded-xl glass hover:scale-105 transition" title="Back to GameX Lobby">
+        <i class="fa-solid fa-arrow-left text-violet-500 dark:text-cyan-400"></i>
+      </a>
+      <div class="flex items-center gap-2.5">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-violet-600 via-indigo-600 to-cyan-500 flex items-center justify-center shadow-lg shadow-violet-500/30">
+          <svg class="w-6 h-6 text-white" viewBox="0 0 32 32" fill="none">
+            <path d="M8 9L14 16L8 23" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M24 9L18 16L24 23" stroke="#67e8f9" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="16" cy="16" r="2.2" fill="white"/>
+          </svg>
+        </div>
+        <span class="brand-title font-display font-bold text-xl sm:text-2xl tracking-tight">Game<span class="text-transparent bg-clip-text bg-gradient-to-r from-violet-500 to-cyan-400">X</span>
+          <span class="text-slate-400 font-medium mx-1">/</span> Bike Racing</span>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <button id="roomChip" onclick="copyRoomCode()" class="hidden px-3 py-2 rounded-xl bg-violet-500/15 text-violet-600 dark:text-violet-300 font-mono font-bold text-xs hover:bg-violet-500/25 transition items-center gap-2">
+        <span id="roomChipCode">GMX-000</span> <i class="fa-regular fa-copy"></i>
+      </button>
+      <button id="soundBtn" onclick="toggleSound()" class="p-2.5 rounded-xl glass hover:scale-105 transition" title="Toggle sound">
+        <i class="fa-solid fa-volume-high text-violet-500"></i>
+      </button>
+      <button onclick="toggleTheme()" class="p-2.5 rounded-xl glass hover:scale-105 transition" title="Toggle light/dark theme">
+        <i id="themeIcon" class="fa-solid fa-sun text-amber-400"></i>
+      </button>
+    </div>
+  </header>
+
+  <main class="relative flex-1 min-h-0">
+
+    <!-- ================= SETUP ================= -->
+    <section id="setupScreen" class="absolute inset-0 overflow-y-auto cyber-grid px-4 sm:px-6 py-6">
+      <div class="glass rounded-3xl p-6 sm:p-8 shadow-xl max-w-3xl mx-auto space-y-6">
+        <div>
+          <h1 class="font-display text-3xl sm:text-4xl font-bold tracking-tight">Bike Racing</h1>
+          <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">Lean into the corners, watch your speed, and beat the field.</p>
+        </div>
+
+        <div>
+          <p class="text-sm font-semibold mb-2">Play</p>
+          <div class="grid grid-cols-3 gap-3">
+            <button id="playSolo" class="opt" onclick="setPlayMode(false)"><i class="fa-solid fa-user mr-1.5"></i>Solo</button>
+            <button id="playOnline" class="opt" onclick="setPlayMode(true)"><i class="fa-solid fa-door-open mr-1.5"></i>Online room</button>
+            <button id="playTrial" class="opt" onclick="setPlayMode(false, 'trial')"><i class="fa-solid fa-stopwatch mr-1.5"></i>Time trial</button>
+          </div>
+        </div>
+
+        <!-- Room (online only) -->
+        <div id="roomBox" class="hidden space-y-3">
+          <p class="text-sm font-semibold">Room</p>
+          <div class="flex flex-wrap gap-2">
+            <input id="roomCodeInput" type="text" maxlength="7" placeholder="GMX-7A9"
+              class="flex-1 min-w-[140px] uppercase font-mono px-4 py-2.5 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 text-sm outline-none focus:ring-2 focus:ring-cyan-500" />
+            <button id="roomCreateBtn" class="px-4 py-2.5 rounded-xl neon-btn text-white font-semibold text-sm"><i class="fa-solid fa-wand-magic-sparkles mr-1.5"></i>Create</button>
+            <button id="roomJoinBtn" class="px-4 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-semibold text-sm transition">Join</button>
+            <button id="roomLeaveBtn" class="hidden px-4 py-2.5 rounded-xl bg-rose-500/15 text-rose-500 font-semibold text-sm hover:bg-rose-500/25 transition">Leave</button>
+          </div>
+          <div id="lobbyBox" class="hidden rounded-2xl bg-slate-100/80 dark:bg-slate-900/70 p-3 space-y-2">
+            <div class="flex items-center justify-between text-xs font-semibold text-slate-500">
+              <span><i class="fa-solid fa-users mr-1.5 text-cyan-500"></i>Riders in room</span>
+              <span id="lobbyCodeLabel" class="font-mono text-violet-500"></span>
+            </div>
+            <div id="lobbyList" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+          </div>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400">Create a room and share the code. Friends enter it and press Join. The host picks the track and starts the race.</p>
+        </div>
+
+        <div>
+          <p class="text-sm font-semibold mb-2">Track</p>
+          <div id="trackList" class="grid sm:grid-cols-2 gap-3"></div>
+        </div>
+
+        <div>
+          <p class="text-sm font-semibold mb-2">Your bike</p>
+          <div id="bikeList" class="grid sm:grid-cols-3 gap-3"></div>
+        </div>
+
+        <p id="bestLine" class="text-sm text-violet-600 dark:text-violet-300 font-semibold"></p>
+
+        <div class="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap gap-x-4 gap-y-1">
+          <span><span class="kbd">W</span> / <span class="kbd">↑</span> throttle</span>
+          <span><span class="kbd">S</span> / <span class="kbd">↓</span> brake</span>
+          <span><span class="kbd">A</span> <span class="kbd">D</span> lean and steer</span>
+          <span><span class="kbd">R</span> respawn</span>
+          <span><span class="kbd">P</span> pause</span>
+        </div>
+
+        <button id="startBtn" onclick="startPressed()" class="neon-btn w-full py-3.5 rounded-2xl text-white font-bold tracking-wide shadow-lg shadow-violet-500/20">
+          <i class="fa-solid fa-flag-checkered mr-2"></i><span id="startLabel">Start race</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- ================= GAME ================= -->
+    <section id="gameScreen" class="hidden absolute inset-0 bg-[#070b14] overflow-hidden">
+      <canvas id="view" class="absolute inset-0 w-full h-full block"></canvas>
+
+      <!-- Speed -->
+      <div class="hud-speed absolute top-3 left-3 hud-panel rounded-2xl p-3.5 w-52 pointer-events-none">
+        <div class="flex items-end gap-1.5">
+          <span id="hudSpeed" class="font-display text-5xl font-bold">0</span>
+          <span class="text-sm text-slate-400 mb-2">km/h</span>
+        </div>
+        <div class="flex items-center justify-between text-xs mt-1 text-slate-400">
+          <span id="hudGearLabel">Gear <b id="hudGear" class="text-white">1</b></span>
+          <span id="hudLean">Lean 0°</span>
+        </div>
+        <div class="h-1.5 rounded-full bg-slate-700/60 mt-2 overflow-hidden">
+          <div id="hudSpeedBar" class="h-full w-0 rounded-full bg-gradient-to-r from-cyan-400 via-violet-500 to-rose-500 transition-[width] duration-100"></div>
+        </div>
+      </div>
+
+      <!-- Mode, timer, lap -->
+      <div class="hud-mode absolute top-3 left-1/2 -translate-x-1/2 hud-panel rounded-2xl px-5 py-3 text-center min-w-[220px] pointer-events-none">
+        <div id="hudMode" class="text-xs text-slate-400">Race</div>
+        <div id="hudMain" class="font-display text-3xl font-bold">00:00.00</div>
+        <div id="hudSub" class="text-xs text-slate-400 mt-1">Lap 1 of 3</div>
+      </div>
+
+      <!-- Pause -->
+      <button onclick="togglePause()" class="absolute top-3 right-3 hud-panel rounded-xl p-2.5 hover:scale-105 transition" title="Pause (P)">
+        <i class="fa-solid fa-pause text-violet-300"></i>
+      </button>
+
+      <!-- Standings -->
+      <div class="side-col absolute top-16 right-3 w-56 hud-panel rounded-2xl p-3">
+        <div class="text-[11px] text-slate-400 mb-2 font-semibold">Positions</div>
+        <div id="boardList" class="space-y-1.5 text-xs"></div>
+      </div>
+
+      <!-- Controls hint -->
+      <div id="hintBox" class="absolute bottom-4 left-4 hud-panel rounded-2xl p-3 text-xs text-slate-300 pointer-events-none space-y-1">
+        <div><span class="kbd">W</span> throttle · <span class="kbd">S</span> brake</div>
+        <div><span class="kbd">A</span> <span class="kbd">D</span> lean and steer</div>
+        <div><span class="kbd">R</span> respawn · <span class="kbd">P</span> pause</div>
+      </div>
+
+      <!-- Touch controls -->
+      <div id="touchPad" class="hidden">
+        <div class="absolute left-3 bottom-3 flex gap-2">
+          <button class="tb" style="width:70px;height:130px" data-touch="left"><i class="fa-solid fa-chevron-left"></i>LEFT</button>
+          <button class="tb" style="width:70px;height:130px" data-touch="right"><i class="fa-solid fa-chevron-right"></i>RIGHT</button>
+        </div>
+        <div class="absolute right-3 bottom-3 flex gap-2">
+          <button class="tb" style="width:70px;height:130px" data-touch="brake"><i class="fa-solid fa-stop"></i>BRAKE</button>
+          <button class="tb" style="width:90px;height:130px" data-touch="gas"><i class="fa-solid fa-gauge-high"></i>GAS</button>
+        </div>
+      </div>
+
+      <!-- Minimap -->
+      <div class="mini-box absolute bottom-4 right-4 hud-panel rounded-2xl p-2 pointer-events-none">
+        <canvas id="mini" width="190" height="190" class="block rounded-xl" style="width:120px;height:120px"></canvas>
+      </div>
+
+      <!-- Popups and countdown -->
+      <div id="popups" class="pointer-events-none absolute top-36 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1"></div>
+      <div id="countdown" class="pointer-events-none absolute inset-0 flex items-center justify-center text-8xl font-bold text-white/90 drop-shadow-2xl" data-v=""></div>
+
+      <!-- Pause overlay -->
+      <div id="pauseOv" class="hidden absolute inset-0 z-30 bg-[#070b14]/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="hud-panel rounded-3xl p-6 w-full max-w-xs text-center">
+          <div class="font-display text-3xl font-bold">Paused</div>
+          <div class="grid gap-3 mt-6">
+            <button onclick="togglePause()" class="neon-btn py-3 rounded-2xl text-white font-bold"><i class="fa-solid fa-play mr-1.5"></i>Resume</button>
+            <button onclick="restartRun()" class="opt py-3"><i class="fa-solid fa-rotate-right mr-1.5"></i>Restart</button>
+            <button onclick="showSetup()" class="opt py-3"><i class="fa-solid fa-sliders mr-1.5"></i>Back to setup</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Results overlay -->
+      <div id="resultOv" class="hidden absolute inset-0 z-30 bg-[#070b14]/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+        <div class="hud-panel rounded-3xl p-6 w-full max-w-sm text-center">
+          <div id="resTitle" class="text-xs text-slate-400"></div>
+          <div id="resHead" class="font-display text-4xl font-bold mt-1"></div>
+          <div id="resSub" class="text-sm text-slate-400 mt-1"></div>
+          <div id="resStats" class="grid grid-cols-2 gap-2 mt-5"></div>
+          <div id="resStand" class="mt-4 space-y-1.5"></div>
+          <div id="resBest" class="text-xs mt-4 text-violet-300 font-semibold"></div>
+          <div class="grid grid-cols-2 gap-3 mt-6">
+            <button onclick="restartRun()" class="neon-btn py-3 rounded-2xl text-white font-bold"><i class="fa-solid fa-rotate-right mr-1.5"></i>Race again</button>
+            <button onclick="showSetup()" class="opt py-3">Setup</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    /* ====================================================================
+       SUPABASE (same project as the Ludo and Drift rooms)
+       ==================================================================== */
+    const SUPABASE_CONFIG = {
+      url: "https://kzojsfcfxcoramooaqrp.supabase.co",
+      anonKey: "sb_publishable_dJi129jroOXLguznI5WjBw_BocbmrqS"
+    };
+    const sb = (window.supabase && SUPABASE_CONFIG.url && SUPABASE_CONFIG.anonKey)
+      ? window.supabase.createClient(SUPABASE_CONFIG.url, SUPABASE_CONFIG.anonKey, { realtime: { params: { eventsPerSecond: 30 } } })
+      : null;
+
+    /* ====================================================================
+       CONSTANTS
+       ==================================================================== */
+    const $ = id => document.getElementById(id);
+    const TAU = Math.PI * 2;
+    const N = 700;                       // samples per track centreline
+    const GRID_GAP = 7;                  // samples between grid slots
+    const MAX_RIDERS = 6;
+    const RIDER_COLORS = ['#22d3ee', '#f472b6', '#fbbf24', '#34d399', '#f87171', '#a78bfa'];
+    const BOT_COLORS = ['#fb923c', '#60a5fa', '#e879f9'];
+    const BOT_NAMES = ['Rex', 'Nova', 'Blaze'];
+    const LAPS = 3;
+
+    const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const avatarFor = seed => `https://api.dicebear.com/9.x/bottts-neutral/svg?seed=${encodeURIComponent(seed)}`;
+    function loadStorage(key, fallback) { try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : fallback; } catch (e) { return fallback; } }
+
+    // Bikes: top speed (m/s), acceleration, steering rate (rad/s at rest), grip (m/s² before sliding)
+    const BIKES = {
+      street: { name: 'Street 250', desc: 'Light and agile. Easy to lean.', vmax: 62, acc: 14, turn: 2.2, grip: 30 },
+      sport:  { name: 'Sport 600',  desc: 'Fast and sharp. Brake early.',   vmax: 82, acc: 17, turn: 1.8, grip: 38 },
+      cruiser:{ name: 'Cruiser 1200', desc: 'Heavy and stable. Strong grip.', vmax: 74, acc: 12, turn: 1.4, grip: 40 }
+    };
+
+    // Tracks: centreline is a star-shaped curve r(theta), so it never crosses itself
+    const MAPS = {
+      coast: {
+        name: 'Coastal Ring', desc: 'Wide sweepers along the sea.',
+        hw: 7, runoff: 12, trackMu: 0.95, offMu: 0.55,
+        road: '#1e293b', runoffColor: '#0c1a1f', grass: '#0b1620', kerbA: '#06b6d4', accent: '#22d3ee', neon: false,
+        shape: t => { const r = 230 * (1 + 0.12 * Math.sin(2 * t + 0.4) + 0.07 * Math.sin(3 * t) + 0.04 * Math.sin(5 * t + 1)); return [r * Math.cos(t) * 1.25, r * Math.sin(t) * 0.85]; }
+      },
+      forest: {
+        name: 'Forest Loop', desc: 'Tight bends between the trees.',
+        hw: 6, runoff: 10, trackMu: 1.0, offMu: 0.45,
+        road: '#262a36', runoffColor: '#0f1d17', grass: '#0a1a12', kerbA: '#a855f7', accent: '#c084fc', neon: false,
+        shape: t => { const r = 190 * (1 + 0.3 * Math.sin(3 * t + 0.5) + 0.18 * Math.sin(5 * t)); return [r * Math.cos(t), r * Math.sin(t)]; }
+      },
+      desert: {
+        name: 'Desert Highway', desc: 'Long open curves over sand.',
+        hw: 8, runoff: 14, trackMu: 0.85, offMu: 0.4,
+        road: '#4a3b2a', runoffColor: '#6b5234', grass: '#8a6a43', kerbA: '#f59e0b', accent: '#fbbf24', neon: false,
+        shape: t => { const r = 280 * (1 + 0.1 * Math.sin(2 * t) + 0.05 * Math.cos(4 * t)); return [r * Math.cos(t) * 1.3, r * Math.sin(t) * 0.75]; }
+      },
+      city: {
+        name: 'City Night', desc: 'Rounded blocks under neon.',
+        hw: 7, runoff: 5, trackMu: 0.95, offMu: 0.6,
+        road: '#111827', runoffColor: '#1e1b4b', grass: '#0b0f22', kerbA: '#22d3ee', accent: '#67e8f9', neon: true,
+        shape: t => { const n = 6, A = 300, B = 190; const c = Math.cos(t), s = Math.sin(t); const r = 1 / Math.pow(Math.pow(Math.abs(c) / A, n) + Math.pow(Math.abs(s) / B, n), 1 / n); return [r * c, r * s]; }
+      }
+    };
+
+    /* ====================================================================
+       IDENTITY (same pattern as the other GameX rooms)
+       ==================================================================== */
+    const params = new URLSearchParams(location.search);
+    const urlRoom = (params.get('room') || '').trim().toUpperCase();
+    const guestParam = ['1', 'true'].includes((params.get('guest') || '').toLowerCase());
+    const storedSession = loadStorage('gamex_session', null);
+
+    let guestName = sessionStorage.getItem('gamex_bike_guest');
+    if (!guestName) { guestName = `Guest_${Math.floor(1000 + Math.random() * 9000)}`; sessionStorage.setItem('gamex_bike_guest', guestName); }
+
+    const me = (() => {
+      const isGuest = guestParam || !storedSession || storedSession.isGuest;
+      const name = isGuest ? guestName : storedSession.username;
+      let avatar = isGuest ? avatarFor(name) : (storedSession.avatar || avatarFor(name));
+      if (String(avatar).startsWith('data:')) avatar = avatarFor(name);
+      return { id: (crypto.randomUUID ? crypto.randomUUID() : 'p' + Date.now() + Math.random().toString(16).slice(2)), name, avatar, isGuest };
+    })();
+
+    /* ====================================================================
+       STATE
+       ==================================================================== */
+    const S = {
+      screen: 'setup', online: false, trial: false, mapId: 'coast', bikeId: 'street',
+      players: [], myColor: RIDER_COLORS[0], mySlot: 0, lastInput: null,
+      track: null, b: null, bots: [], cam: { x: 0, y: 0, shake: 0 }, camTh: 0, tf: null,
+      countdown: 0, goFlash: 0, paused: false, done: false,
+      elapsed: 0, lapTimes: [], lapStart: 0, lapsDone: 0, raw: 0, prevIdx: 0,
+      finishT: null, lastRecT: 0, respawn: null, wobble: 0, lean: 0
+    };
+    const R = {
+      channel: null, room: null, asHost: false, joinedAt: 0, connected: false,
+      lobby: [], hostId: null, remotes: {}, netT: 0, lbT: 0
+    };
+    const keys = {};
+    const touch = { left: false, right: false, gas: false, brake: false };
+
+    /* ====================================================================
+       BEST TIMES
+       ==================================================================== */
+    function bestKey(mapId) { return `gamex_bike_${mapId}_trial`; }
+    function getBest(mapId) {
+      try { const v = localStorage.getItem(bestKey(mapId)); return v === null ? null : Number(v); } catch (e) { return null; }
+    }
+    function setBest(mapId, v) { try { localStorage.setItem(bestKey(mapId), String(v)); } catch (e) {} }
+
+    function fmtSec(sec, cs) {
+      sec = Math.max(0, sec);
+      const m = Math.floor(sec / 60), s = Math.floor(sec % 60);
+      if (!cs) return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      const c = Math.floor((sec * 100) % 100);
+      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(c).padStart(2, '0')}`;
+    }
+
+    function showToast(message, type = 'info') {
+      const colors = { info: 'border-violet-500/40', success: 'border-emerald-500/50', error: 'border-rose-500/50' };
+      const icons = { info: 'fa-circle-info text-violet-400', success: 'fa-circle-check text-emerald-400', error: 'fa-circle-exclamation text-rose-400' };
+      const t = document.createElement('div');
+      t.className = `toast hud-panel border ${colors[type] || colors.info} rounded-2xl px-4 py-3 flex items-center gap-2.5 text-xs font-semibold`;
+      t.innerHTML = `<i class="fa-solid ${icons[type] || icons.info} text-sm"></i><span>${esc(message)}</span>`;
+      $('toastContainer').appendChild(t);
+      setTimeout(() => { t.style.transition = 'opacity .25s'; t.style.opacity = '0'; setTimeout(() => t.remove(), 260); }, 3000);
+    }
+
+    /* ====================================================================
+       AUDIO
+       ==================================================================== */
+    let soundOn = true;
+    try { soundOn = localStorage.getItem('gamex_bike_sound') !== 'off'; } catch (e) {}
+    const audio = { ctx: null, master: null, engOsc: null, engGain: null, noiseBuf: null };
+
+    function ensureAudio() {
+      if (audio.ctx) { if (audio.ctx.state === 'suspended') audio.ctx.resume(); return; }
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        const ctx = new AC();
+        audio.ctx = ctx;
+        audio.master = ctx.createGain();
+        audio.master.gain.value = soundOn ? 0.8 : 0;
+        audio.master.connect(ctx.destination);
+        audio.engOsc = ctx.createOscillator();
+        audio.engOsc.type = 'sawtooth';
+        audio.engOsc.frequency.value = 60;
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass'; lp.frequency.value = 700;
+        audio.engGain = ctx.createGain();
+        audio.engGain.gain.value = 0;
+        audio.engOsc.connect(lp).connect(audio.engGain).connect(audio.master);
+        audio.engOsc.start();
+        const len = ctx.sampleRate * 2;
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+        audio.noiseBuf = buf;
+      } catch (e) { audio.ctx = null; }
+    }
+
+    function beep(freq, dur, type, vol, when) {
+      if (!audio.ctx || !soundOn) return;
+      const ctx = audio.ctx, t = ctx.currentTime + (when || 0);
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = type || 'sine'; o.frequency.value = freq;
+      g.gain.setValueAtTime(vol || 0.08, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g).connect(audio.master);
+      o.start(t); o.stop(t + dur + 0.02);
+    }
+
+    function thud() {
+      if (!audio.ctx || !soundOn) return;
+      const ctx = audio.ctx, t = ctx.currentTime;
+      const s = ctx.createBufferSource();
+      s.buffer = audio.noiseBuf;
+      const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 500;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.45, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+      s.connect(f).connect(g).connect(audio.master);
+      s.start(t, Math.random() * 1.5); s.stop(t + 0.45);
+    }
+
+    const SFX = {
+      click: () => beep(520, 0.08),
+      start: () => { beep(523, 0.25, 'sine', 0.08, 0); beep(784, 0.3, 'sine', 0.08, 0.12); },
+      lap: () => beep(880, 0.2, 'triangle', 0.08),
+      crash: thud
+    };
+
+    function setEngineQuiet(quiet) {
+      if (!audio.ctx) return;
+      audio.engGain.gain.setTargetAtTime(quiet ? 0 : 0.03, audio.ctx.currentTime, 0.05);
+    }
+
+    function toggleSound() {
+      soundOn = !soundOn;
+      try { localStorage.setItem('gamex_bike_sound', soundOn ? 'on' : 'off'); } catch (e) {}
+      if (audio.master) audio.master.gain.setTargetAtTime(soundOn ? 0.8 : 0, audio.ctx.currentTime, 0.05);
+      $('soundBtn').innerHTML = soundOn
+        ? '<i class="fa-solid fa-volume-high text-violet-500"></i>'
+        : '<i class="fa-solid fa-volume-xmark text-rose-500"></i>';
+      if (soundOn) SFX.click();
+    }
+
+    function applyThemeIcon() {
+      const dark = document.documentElement.classList.contains('dark');
+      $('themeIcon').className = dark ? 'fa-solid fa-sun text-amber-400' : 'fa-solid fa-moon text-indigo-500';
+    }
+    function toggleTheme() {
+      document.documentElement.classList.toggle('dark');
+      try { localStorage.setItem('gamex_theme', document.documentElement.classList.contains('dark') ? 'dark' : 'light'); } catch (e) {}
+      applyThemeIcon();
+      SFX.click();
+    }
+
+    /* ====================================================================
+       TRACKS
+       ==================================================================== */
+    const tracks = {};
+
+    function getTrack(id) {
+      if (tracks[id]) return tracks[id];
+      const map = MAPS[id];
+      const M = 1600;
+      const raw = [];
+      for (let i = 0; i < M; i++) raw.push(map.shape(i / M * TAU));
+      const cum = [0];
+      for (let i = 1; i <= M; i++) {
+        const a = raw[i - 1], b = raw[i % M];
+        cum.push(cum[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1]));
+      }
+      const total = cum[M];
+      const pts = [];
+      let j = 0;
+      for (let k = 0; k < N; k++) {
+        const target = k * total / N;
+        while (j < M - 1 && cum[j + 1] < target) j++;
+        const seg = (cum[j + 1] - cum[j]) || 1;
+        const t = Math.min(1, Math.max(0, (target - cum[j]) / seg));
+        const a = raw[j], b = raw[(j + 1) % M];
+        pts.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+      }
+      const T = [], NR = [];
+      for (let i = 0; i < N; i++) {
+        const p = pts[(i - 1 + N) % N], q = pts[(i + 1) % N];
+        let dx = q[0] - p[0], dy = q[1] - p[1];
+        const len = Math.hypot(dx, dy) || 1;
+        dx /= len; dy /= len;
+        T.push([dx, dy]); NR.push([-dy, dx]);
+      }
+      let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+      pts.forEach(([x, y]) => { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); });
+      return (tracks[id] = { id, map, pts, T, NR, total, spacing: total / N, minX, maxX, minY, maxY });
+    }
+
+    function nearest(tr, x, y) {
+      const P = tr.pts;
+      let best = Infinity, bi = 0;
+      for (let i = 0; i < N; i++) {
+        const dx = x - P[i][0], dy = y - P[i][1];
+        const d = dx * dx + dy * dy;
+        if (d < best) { best = d; bi = i; }
+      }
+      const dx = x - P[bi][0], dy = y - P[bi][1];
+      const d = dx * tr.NR[bi][0] + dy * tr.NR[bi][1];
+      return { i: bi, d, dist: Math.sqrt(best) };
+    }
+
+    /* ====================================================================
+       BIKE PHYSICS
+       Speed builds with throttle and falls with braking and drag. Steering
+       rate drops at speed. Lean makes the bike turn; if the sideways load
+       exceeds grip it slides, and if it is far too high it crashes.
+       ==================================================================== */
+    function makeRider(tr, slot, spec) {
+      const k = slot || 0;
+      const i = (N - GRID_GAP * k) % N;
+      const side = k % 2 === 0 ? 1 : -1;
+      const off = k === 0 ? 0 : side * tr.map.hw * 0.4;
+      const p = tr.pts[i], t = tr.T[i], nrm = tr.NR[i];
+      return {
+        spec, slot: k, spawnIdx: i, startOff: GRID_GAP * k,
+        x: p[0] + nrm[0] * off, y: p[1] + nrm[1] * off, th: Math.atan2(t[1], t[0]),
+        v: 0, w: 0, lean: 0, fallT: 0, raw: 0, lat: off,
+        done: false, finT: null
+      };
+    }
+
+    function physics(b, dt, inp, surf) {
+      const s = b.spec;
+      if (b.fallT > 0) { b.fallT -= dt; b.v = Math.max(0, b.v - 12 * dt); b.x += Math.cos(b.th) * b.v * dt; b.y += Math.sin(b.th) * b.v * dt; return; }
+
+      const vmax = s.vmax * surf.vf;
+      let a = 0;
+      if (inp.gas) a += s.acc * Math.max(0, 1 - b.v / vmax);
+      if (inp.brake) a -= 24;
+      a -= 0.03 * b.v + surf.drag;
+      b.v = Math.max(0, Math.min(vmax * 1.05, b.v + a * dt));
+
+      // Steering: slower turning at speed, so high-speed lines are wide
+      const sf = 1 / (1 + b.v / 60);
+      const target = inp.steer * s.turn * sf * (b.v > 0.5 ? 1 : 0);
+      b.w += (target - b.w) * Math.min(1, dt * 4);
+      b.th += b.w * dt;
+
+      // Lean follows steering and speed (visual)
+      const leanTarget = -inp.steer * Math.min(1, b.v / 25) * 0.55;
+      b.lean += (leanTarget - b.lean) * Math.min(1, dt * 5);
+
+      // Sideways load = speed × turn rate
+      const alat = b.v * Math.abs(b.w);
+      if (alat > s.grip * surf.grip) {
+        b.v *= (1 - 1.2 * dt);
+        S.wobble = Math.min(1, S.wobble + dt * 2);
+        if (alat > s.grip * 2.0) {
+          b.fallT = 1.6;
+          b.v = 0;
+          if (b === S.b) { popup('Crash!', '#fda4af'); SFX.crash(); S.cam.shake = 0.8; }
+        }
+      } else {
+        S.wobble = Math.max(0, S.wobble - dt * 2);
+      }
+
+      b.x += Math.cos(b.th) * b.v * dt;
+      b.y += Math.sin(b.th) * b.v * dt;
+    }
+
+    // Track edge: bounce, lose speed, and crash on a hard hit
+    function barrier(tr, b, nr) {
+      const limit = tr.map.hw + tr.map.runoff;
+      if (Math.abs(nr.d) <= limit) return;
+      const sg = nr.d > 0 ? 1 : -1;
+      const n = [tr.NR[nr.i][0] * sg, tr.NR[nr.i][1] * sg];
+      const pen = Math.abs(nr.d) - limit;
+      b.x -= n[0] * (pen + 0.05);
+      b.y -= n[1] * (pen + 0.05);
+      const hx = Math.cos(b.th), hy = Math.sin(b.th);
+      const into = Math.max(0, hx * n[0] + hy * n[1]);
+      if (into > 0) {
+        const impact = b.v * into;
+        b.v *= 0.55;
+        // Turn the bike along the road so it slides back in
+        const tTan = Math.atan2(tr.T[nr.i][1], tr.T[nr.i][0]);
+        let d = tTan - b.th;
+        while (d > Math.PI) d -= TAU;
+        while (d < -Math.PI) d += TAU;
+        b.th += d * 0.35;
+        if (impact > 14 && b.fallT <= 0) {
+          b.fallT = 1.6; b.v = 0;
+          if (b === S.b) { popup('Crash!', '#fda4af'); SFX.crash(); S.cam.shake = 0.9; }
+        }
+      }
+    }
+
+    // Riders are solid. Each game pushes its own bike away from the others,
+    // so the bikes separate on every screen.
+    function riderHits(b) {
+      const others = [];
+      if (S.online) {
+        Object.entries(R.remotes).forEach(([id, rm]) => {
+          if (rm.st && !rm.st.out && rm.dx != null && present(id)) others.push({ x: rm.dx, y: rm.dy });
+        });
+      }
+      S.bots.forEach(bt => others.push({ x: bt.x, y: bt.y }));
+      others.forEach(o => {
+        const dx = b.x - o.x, dy = b.y - o.y;
+        const dist = Math.hypot(dx, dy) || 0.001;
+        const R0 = 2.2;
+        if (dist >= R0) return;
+        const nx = dx / dist, ny = dy / dist;
+        b.x = o.x + nx * R0;
+        b.y = o.y + ny * R0;
+        b.v *= 0.96;
+      });
+    }
+
+    function popup(text, color) {
+      const el = document.createElement('div');
+      el.className = 'popup';
+      el.style.color = color || '#c4b5fd';
+      el.textContent = text;
+      $('popups').appendChild(el);
+      setTimeout(() => el.remove(), 1400);
+    }
+
+    function setCountdown(t) {
+      const el = $('countdown');
+      if (el.dataset.v === t) return;
+      el.dataset.v = t;
+      el.textContent = t;
+      el.classList.remove('cd-pop');
+      void el.offsetWidth;
+      if (t) el.classList.add('cd-pop');
+    }
+
+    /* ====================================================================
+       SESSION
+       ==================================================================== */
+    function showGame() {
+      $('setupScreen').classList.add('hidden');
+      $('gameScreen').classList.remove('hidden');
+      S.screen = 'game';
+      resizeCanvas();
+    }
+
+    // Solo race (vs bots) or time trial
+    function beginSolo(trial) {
+      ensureAudio();
+      SFX.click();
+      S.online = false;
+      S.trial = !!trial;
+      S.players = [{ id: me.id, name: me.name, bike: S.bikeId, color: RIDER_COLORS[0] }];
+      S.myColor = RIDER_COLORS[0];
+      S.mySlot = 0;
+      R.remotes = {};
+      showGame();
+      startSession();
+    }
+
+    // Online race, started from the host's broadcast or the host's own button
+    function beginOnline(cfg) {
+      ensureAudio();
+      S.online = true;
+      S.trial = false;
+      S.mapId = cfg.mapId;
+      S.players = cfg.players;
+      const mine = cfg.players.find(p => p.id === me.id);
+      if (mine) { S.bikeId = mine.bike; S.myColor = mine.color; }
+      S.mySlot = Math.max(0, cfg.players.findIndex(p => p.id === me.id));
+      R.remotes = {};
+      cfg.players.forEach(p => { if (p.id !== me.id) R.remotes[p.id] = { p, st: null, dx: null, dy: null, dth: 0 }; });
+      showGame();
+      startSession();
+    }
+
+    function startSession() {
+      ensureAudio();
+      const tr = getTrack(S.mapId);
+      S.track = tr;
+      const spec = BIKES[S.bikeId] || BIKES.street;
+      S.b = makeRider(tr, S.online ? S.mySlot : 0, spec);
+      S.cam = { x: S.b.x, y: S.b.y, shake: 0 };
+      S.camTh = S.b.th;
+      S.bots = [];
+      if (!S.online && !S.trial) {
+        BOT_NAMES.forEach((name, i) => {
+          const bspec = BIKES[['sport', 'cruiser', 'street'][i % 3]];
+          const r = makeRider(tr, i + 1, bspec);
+          S.bots.push(Object.assign(r, {
+            id: 'bot' + i, name: name, color: BOT_COLORS[i], bot: true,
+            botV: 58 + i * 4 + Math.random() * 4, phase: Math.random() * TAU
+          }));
+        });
+      }
+      Object.assign(S, {
+        countdown: 3.0, goFlash: 0, paused: false, done: false,
+        elapsed: 0, lapTimes: [], lapStart: 0, lapsDone: 0, raw: 0, prevIdx: S.b.spawnIdx,
+        finishT: null, lastRecT: 0, respawn: { x: S.b.x, y: S.b.y, th: S.b.th, raw: 0, prevIdx: S.b.spawnIdx }, wobble: 0, lean: 0
+      });
+      $('pauseOv').classList.add('hidden');
+      $('resultOv').classList.add('hidden');
+      setCountdown('');
+      setEngineQuiet(false);
+      $('roomChip').classList.toggle('hidden', !(S.online && R.connected));
+      $('roomChip').classList.toggle('flex', S.online && R.connected);
+      $('roomChipCode').textContent = R.room || '';
+      $('hudMode').textContent = S.trial ? 'Time trial' : (S.online ? `Room ${R.room}` : 'Race vs bots');
+      updateHUD();
+      renderPositions();
+    }
+
+    function restartRun() {
+      if (S.online) {
+        if (me.id === R.hostId) startOnlineAsHost();
+        else showToast('Only the host can restart the race.', 'info');
+      } else {
+        startSession();
+      }
+    }
+
+    function respawnBike() {
+      if (S.screen !== 'game' || !S.track || S.done || S.paused || !S.respawn) return;
+      const r = S.respawn, b = S.b;
+      b.x = r.x; b.y = r.y; b.th = r.th; b.v = 0; b.w = 0; b.fallT = 0; b.lean = 0;
+      S.raw = r.raw; S.prevIdx = r.prevIdx;
+      S.cam.x = b.x; S.cam.y = b.y;
+      popup('Respawned', '#c4b5fd');
+    }
+
+    function togglePause() {
+      if (S.screen !== 'game' || S.done) return;
+      S.paused = !S.paused;
+      $('pauseOv').classList.toggle('hidden', !S.paused);
+      setEngineQuiet(S.paused);
+      Object.keys(keys).forEach(k => keys[k] = false);
+    }
+
+    function showSetup() {
+      SFX.click();
+      if (S.screen === 'game' && S.online && R.connected && R.channel) sendOut();
+      S.screen = 'setup';
+      S.paused = false;
+      S.done = true;
+      setEngineQuiet(true);
+      $('pauseOv').classList.add('hidden');
+      $('resultOv').classList.add('hidden');
+      $('gameScreen').classList.add('hidden');
+      $('setupScreen').classList.remove('hidden');
+      renderSetup();
+    }
+
+    function endSession(won) {
+      if (S.done) return;
+      S.done = true;
+      setEngineQuiet(true);
+      const mapId = S.mapId;
+      let head = '', sub = '', best = '', stats = [];
+
+      if (S.trial) {
+        const total = S.lapTimes.reduce((a, b) => a + b, 0);
+        head = won ? fmtSec(total, true) : 'Unfinished';
+        sub = won ? `${LAPS} laps complete` : 'Run ended early';
+        if (won) {
+          const prev = getBest(mapId);
+          if (prev === null || total < prev) { setBest(mapId, total); best = 'New personal best!'; }
+          else best = `Your best: ${fmtSec(prev, true)}`;
+        }
+        stats = S.lapTimes.map((t, i) => [`Lap ${i + 1}`, fmtSec(t, true)]);
+      } else {
+        const pos = standings().findIndex(r => r.id === S.myId) + 1;
+        head = won ? ['1st', '2nd', '3rd', '4th', '5th', '6th'][Math.max(0, pos - 1)] : 'Finished';
+        sub = won ? `Finished in ${fmtSec(S.finishT, true)}` : 'Race ended';
+        stats = S.lapTimes.map((t, i) => [`Lap ${i + 1}`, fmtSec(t, true)]);
+        if (won) stats.push(['Total', fmtSec(S.finishT, true)]);
+      }
+
+      if (S.online) sendState();
+
+      $('resTitle').textContent = (S.trial ? 'Time trial' : (S.online ? `Room ${R.room}` : 'Race vs bots')) + ' · ' + MAPS[mapId].name;
+      $('resHead').textContent = head;
+      $('resSub').textContent = sub;
+      $('resBest').textContent = best;
+      $('resStats').innerHTML = stats.map(([l, v]) => `
+        <div class="rounded-2xl bg-white/5 border border-white/10 p-3">
+          <div class="text-[11px] text-slate-400">${l}</div>
+          <div class="font-display text-xl font-bold">${v}</div>
+        </div>`).join('');
+      $('resStand').innerHTML = S.trial ? '' : standings().map((r, i) => standingRow(r, i)).join('');
+      $('resultOv').classList.remove('hidden');
+    }
+
+    /* ====================================================================
+       POSITIONS (local rider, bots, and online riders)
+       ==================================================================== */
+    function present(id) { return R.lobby.some(p => p.id === id); }
+
+    function standings() {
+      S.myId = me.id;
+      const rows = [{ id: me.id, name: me.name, color: S.myColor, raw: S.raw, finT: S.finishT, lap: S.lapsDone }];
+      S.bots.forEach(bt => rows.push({ id: bt.id, name: bt.name, color: bt.color, raw: bt.raw, finT: bt.finT, lap: 0 }));
+      Object.entries(R.remotes).forEach(([id, rm]) => {
+        const s = rm.st;
+        if (!s || s.out || !present(id)) return;
+        rows.push({ id, name: rm.p.name, color: rm.p.color, raw: s.raw || 0, finT: s.finT ?? null, lap: s.lap || 0 });
+      });
+      rows.sort((a, b) => {
+        if (a.finT != null || b.finT != null) {
+          if (a.finT == null) return 1;
+          if (b.finT == null) return -1;
+          return a.finT - b.finT;
+        }
+        return b.raw - a.raw;
+      });
+      return rows;
+    }
+
+    function lapText(r) {
+      if (r.finT != null) return 'Finished';
+      return `Lap ${Math.min(r.lap + 1, LAPS)}/${LAPS}`;
+    }
+
+    function standingRow(r, i) {
+      return `<div class="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-white/5">
+        <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${r.color}"></span>
+        <span class="font-semibold flex-1 truncate text-xs">${i + 1}. ${esc(r.name)}${r.id === me.id ? ' (you)' : ''}</span>
+        <span class="font-mono text-[11px] text-slate-300">${lapText(r)}</span>
+      </div>`;
+    }
+
+    function renderPositions() {
+      $('boardList').innerHTML = standings().map((r, i) => `
+        <div class="flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full shrink-0" style="background:${r.color}"></span>
+          <span class="flex-1 truncate ${r.id === me.id ? 'font-bold text-white' : 'text-slate-300'}">${i + 1}. ${esc(r.name)}</span>
+          <span class="font-mono text-[11px] text-slate-400">${lapText(r)}</span>
+        </div>`).join('');
+    }
+
+    /* ====================================================================
+       SETUP UI
+       ==================================================================== */
+    function setPlayMode(online, kind) {
+      SFX.click();
+      S.online = online;
+      S.trial = kind === 'trial';
+      if (!online && R.connected) leaveRoom();
+      renderSetup();
+    }
+
+    function pickOpt(key, val) {
+      S[key] = val;
+      SFX.click();
+      if (key === 'bikeId' && R.connected && R.channel) R.channel.track(presencePayload());
+      renderSetup();
+    }
+
+    function renderOptions() {
+      $('trackList').innerHTML = Object.entries(MAPS).map(([id, m]) => `
+        <button class="opt text-left ${S.mapId === id ? 'sel' : ''}" onclick="pickOpt('mapId','${id}')">
+          <div class="font-display font-bold">${m.name}</div>
+          <div class="text-xs mt-0.5 opacity-75">${m.desc}</div>
+        </button>`).join('');
+      $('bikeList').innerHTML = Object.entries(BIKES).map(([id, b]) => `
+        <button class="opt text-left ${S.bikeId === id ? 'sel' : ''}" onclick="pickOpt('bikeId','${id}')">
+          <div class="font-display font-bold">${b.name}</div>
+          <div class="text-xs mt-0.5 opacity-75">${b.desc}</div>
+          <div class="text-[11px] mt-1 opacity-60">Top ${Math.round(b.vmax * 3.6)} km/h</div>
+        </button>`).join('');
+    }
+
+    function renderLobby() {
+      $('lobbyList').innerHTML = R.lobby.map(p => `
+        <div class="flex items-center gap-2.5 p-2 rounded-xl bg-white/70 dark:bg-slate-800/70">
+          <img src="${esc(p.avatar)}" class="w-8 h-8 rounded-lg" alt="" />
+          <div class="min-w-0 flex-1">
+            <div class="text-xs font-bold truncate">${esc(p.name)}${p.id === me.id ? ' (you)' : ''}</div>
+            <div class="text-[10px] text-slate-500">${esc((BIKES[p.bike] || BIKES.street).name)}</div>
+          </div>
+          ${p.id === R.hostId
+            ? '<span class="text-[10px] font-bold text-amber-500"><i class="fa-solid fa-crown mr-1"></i>Host</span>'
+            : '<span class="text-[10px] font-bold text-emerald-500">Ready</span>'}
+        </div>`).join('') || '<div class="text-xs text-slate-500">Connecting...</div>';
+    }
+
+    function renderSetup() {
+      $('playSolo').classList.toggle('sel', !S.online && !S.trial);
+      $('playOnline').classList.toggle('sel', S.online);
+      $('playTrial').classList.toggle('sel', !S.online && S.trial);
+      $('roomBox').classList.toggle('hidden', !S.online);
+
+      const connected = R.connected;
+      $('roomCreateBtn').classList.toggle('hidden', connected);
+      $('roomJoinBtn').classList.toggle('hidden', connected);
+      $('roomCodeInput').disabled = connected;
+      $('roomLeaveBtn').classList.toggle('hidden', !connected);
+      $('lobbyBox').classList.toggle('hidden', !connected);
+      $('lobbyCodeLabel').textContent = R.room || '';
+      $('roomChip').classList.toggle('hidden', !(S.online && connected));
+      $('roomChip').classList.toggle('flex', S.online && connected);
+      $('roomChipCode').textContent = R.room || '';
+      renderLobby();
+      renderOptions();
+
+      const label = $('startLabel'), btn = $('startBtn');
+      btn.disabled = false;
+      if (S.online) {
+        if (!connected) { label.textContent = 'Create or join a room first'; btn.disabled = true; }
+        else if (me.id !== R.hostId) { label.textContent = 'Waiting for the host to start...'; btn.disabled = true; }
+        else label.textContent = 'Start race for everyone';
+      } else if (S.trial) {
+        label.textContent = 'Start time trial';
+      } else {
+        label.textContent = 'Start race vs bots';
+      }
+
+      let line;
+      if (S.trial) {
+        const b = getBest(S.mapId);
+        line = `Your best on ${MAPS[S.mapId].name}: ${b === null ? 'no record yet' : fmtSec(b, true)}`;
+      } else {
+        line = S.online ? 'Race against friends. Three laps, first across the line wins.' : 'Race three bots over three laps.';
+      }
+      if (S.online && connected && me.id !== R.hostId) line += ' The host chooses the track.';
+      $('bestLine').textContent = line;
+    }
+
+    function startPressed() {
+      if (S.online) startOnlineAsHost();
+      else beginSolo(S.trial);
+    }
+
+    /* ====================================================================
+       ONLINE ROOM (Supabase presence + broadcast, same as the other games)
+       ==================================================================== */
+    function computeHost() {
+      if (!R.lobby.length) return null;
+      const hosts = R.lobby.filter(p => p.host);
+      const pool = hosts.length ? hosts : R.lobby;
+      return pool.slice().sort((a, b) => a.ts - b.ts)[0].id;
+    }
+
+    function presencePayload() {
+      return { id: me.id, name: me.name, avatar: me.avatar, ts: R.joinedAt, host: !!R.asHost, bike: S.bikeId };
+    }
+
+    async function joinRoom(code, asHost) {
+      if (!sb) { showToast('Online play needs the internet (Supabase did not load).', 'error'); return; }
+      leaveRoom();
+      R.room = code;
+      R.asHost = asHost;
+      R.joinedAt = Date.now();
+      R.lobby = [];
+      R.connected = false;
+      $('roomCodeInput').value = code;
+
+      const ch = sb.channel(`bike:${code}`, { config: { broadcast: { self: false }, presence: { key: me.id } } });
+      R.channel = ch;
+      ch.on('presence', { event: 'sync' }, onPresence);
+      ch.on('broadcast', { event: 'g' }, ({ payload }) => handleRemote(payload));
+      ch.subscribe(async status => {
+        if (status === 'SUBSCRIBED') {
+          await ch.track(presencePayload());
+          R.connected = true;
+          showToast(asHost ? `Room ${code} created! Share the code.` : `Joined room ${code}`, 'success');
+          renderSetup();
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          showToast('Could not connect to the room. Check your connection.', 'error');
+        }
+      });
+    }
+
+    function leaveRoom() {
+      if (R.channel && sb) { try { sb.removeChannel(R.channel); } catch (e) {} }
+      R.channel = null; R.room = null; R.connected = false; R.lobby = []; R.hostId = null; R.remotes = {};
+    }
+
+    function onPresence() {
+      if (!R.channel) return;
+      const st = R.channel.presenceState();
+      const before = new Map(R.lobby.map(p => [p.id, p.name]));
+      R.lobby = Object.values(st).map(arr => arr[0]).filter(Boolean);
+      R.hostId = computeHost();
+      R.lobby.forEach(p => { if (!before.has(p.id) && p.id !== me.id) showToast(`${p.name} joined the room`, 'info'); });
+      before.forEach((name, id) => { if (!R.lobby.some(p => p.id === id)) showToast(`${name} left the room`, 'info'); });
+      renderSetup();
+      if (S.screen === 'game') renderPositions();
+    }
+
+    function startOnlineAsHost() {
+      if (!R.connected || me.id !== R.hostId) { showToast('Only the host can start the race.', 'error'); return; }
+      const list = R.lobby.slice()
+        .sort((a, b) => (a.id === R.hostId ? -1 : b.id === R.hostId ? 1 : a.ts - b.ts))
+        .slice(0, MAX_RIDERS);
+      const players = list.map((p, i) => ({ id: p.id, name: p.name, avatar: p.avatar, bike: p.bike || 'street', color: RIDER_COLORS[i] }));
+      const cfg = { mapId: S.mapId, players, room: R.room };
+      R.channel.send({ type: 'broadcast', event: 'g', payload: { t: 'start', cfg } });
+      beginOnline(cfg);
+    }
+
+    function sendState() {
+      if (!R.connected || !R.channel || !S.b) return;
+      const b = S.b;
+      R.channel.send({
+        type: 'broadcast', event: 'g',
+        payload: {
+          t: 'st', id: me.id,
+          s: {
+            x: +b.x.toFixed(2), y: +b.y.toFixed(2), th: +b.th.toFixed(3),
+            v: +b.v.toFixed(1), lean: +b.lean.toFixed(3),
+            raw: Math.round(S.raw), lap: S.lapsDone, finT: S.finishT ?? null,
+            br: S.lastInput && S.lastInput.brake ? 1 : 0
+          }
+        }
+      });
+    }
+
+    function sendOut() {
+      R.channel.send({ type: 'broadcast', event: 'g', payload: { t: 'st', id: me.id, s: { out: 1 } } });
+    }
+
+    function handleRemote(p) {
+      if (!p || !p.t) return;
+      if (p.t === 'start') {
+        if (p.cfg && p.cfg.players.some(x => x.id === me.id)) { SFX.click(); beginOnline(p.cfg); }
+      } else if (p.t === 'st') {
+        const rm = R.remotes[p.id];
+        if (!rm) return;
+        rm.st = p.s;
+        if (rm.dx == null && p.s.x != null) { rm.dx = p.s.x; rm.dy = p.s.y; rm.dth = p.s.th; }
+      }
+    }
+
+    function copyRoomCode() {
+      if (!R.room) return;
+      const el = document.createElement('textarea');
+      el.value = R.room;
+      document.body.appendChild(el);
+      el.select();
+      try { document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(el);
+      SFX.click();
+      showToast(`Copied ${R.room} to clipboard!`, 'success');
+    }
+
+    // Remote bikes move smoothly toward their latest broadcast position
+    function updateRemotes(dt) {
+      const f = Math.min(1, dt * 10);
+      Object.values(R.remotes).forEach(rm => {
+        if (!rm.st || rm.dx == null) return;
+        rm.dx += (rm.st.x - rm.dx) * f;
+        rm.dy += (rm.st.y - rm.dy) * f;
+        let d = rm.st.th - rm.dth;
+        while (d > Math.PI) d -= TAU;
+        while (d < -Math.PI) d += TAU;
+        rm.dth += d * f;
+      });
+    }
+
+    /* ====================================================================
+       INPUT
+       ==================================================================== */
+    function readInput() {
+      const k = keys, t = touch;
+      return {
+        gas: !!(k.ArrowUp || k.KeyW || t.gas),
+        brake: !!(k.ArrowDown || k.KeyS || t.brake),
+        steer: ((k.ArrowLeft || k.KeyA || t.left) ? 1 : 0) - ((k.ArrowRight || k.KeyD || t.right) ? 1 : 0)
+      };
+    }
+
+    window.addEventListener('keydown', e => {
+      if (S.screen !== 'game' || e.target.tagName === 'INPUT') return;
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
+      keys[e.code] = true;
+      if (!e.repeat && (e.code === 'KeyP' || e.code === 'Escape')) togglePause();
+      if (!e.repeat && e.code === 'KeyR') respawnBike();
+    });
+    window.addEventListener('keyup', e => { keys[e.code] = false; });
+    window.addEventListener('blur', () => { Object.keys(keys).forEach(k => keys[k] = false); });
+
+    function bindTouch() {
+      document.querySelectorAll('[data-touch]').forEach(btn => {
+        const k = btn.dataset.touch;
+        const on = e => { e.preventDefault(); touch[k] = true; btn.classList.add('on'); };
+        const off = e => { e.preventDefault(); touch[k] = false; btn.classList.remove('on'); };
+        btn.addEventListener('pointerdown', on);
+        ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => btn.addEventListener(ev, off));
+      });
+    }
+
+    /* ====================================================================
+       UPDATE
+       ==================================================================== */
+    function update(dt) {
+      const tr = S.track, b = S.b, map = tr.map;
+      const inp = readInput();
+
+      if (S.countdown > 0) {
+        S.countdown -= dt;
+        if (S.countdown > 0) setCountdown(String(Math.ceil(S.countdown)));
+        else { S.countdown = 0; S.goFlash = 0.8; setCountdown('GO!'); SFX.start(); }
+        updateHUD();
+        return;
+      }
+      if (S.goFlash > 0) { S.goFlash -= dt; if (S.goFlash <= 0) setCountdown(''); }
+
+      S.elapsed += dt;
+
+      let nr = nearest(tr, b.x, b.y);
+      const onRoad = Math.abs(nr.d) <= map.hw;
+      const surf = { vf: onRoad ? 1 : 0.6, grip: onRoad ? map.trackMu : map.offMu, drag: onRoad ? 0 : 3 };
+
+      const sub = 2, h = dt / sub;
+      for (let k = 0; k < sub; k++) physics(b, h, inp, surf);
+
+      nr = nearest(tr, b.x, b.y);
+      barrier(tr, b, nr);
+      riderHits(b);
+      nr = nearest(tr, b.x, b.y);
+
+      // Progress in track samples, counting forward movement around the loop
+      let delta = nr.i - S.prevIdx;
+      if (delta > N / 2) delta -= N;
+      if (delta < -N / 2) delta += N;
+      if (Math.abs(delta) < N / 4) S.raw += delta;
+      S.prevIdx = nr.i;
+
+      // Laps: a lap completes each time the rider passes the start line again
+      const lineAt = S.b.startOff + (S.lapsDone + 1) * N;
+      if (S.raw >= lineAt && S.lapsDone < LAPS) {
+        const lapT = S.elapsed - S.lapStart;
+        S.lapStart = S.elapsed;
+        S.lapTimes.push(lapT);
+        S.lapsDone++;
+        SFX.lap();
+        popup(`Lap ${S.lapsDone} · ${fmtSec(lapT, true)}`, '#a5f3fc');
+        if (S.lapsDone >= LAPS) {
+          S.finishT = S.elapsed;
+          b.done = true; b.finT = S.elapsed;
+          endSession(true);
+          return;
+        }
+      }
+
+      // Save a respawn point every few seconds of riding
+      if (b.v > 5 && S.elapsed - S.lastRecT > 3) {
+        S.lastRecT = S.elapsed;
+        S.respawn = { x: b.x, y: b.y, th: b.th, raw: S.raw, prevIdx: S.prevIdx };
+      }
+
+      updateBots(dt);
+      S.cam.shake *= 0.9;
+      if (S.wobble > 0) S.wobble = Math.max(0, S.wobble - dt * 0.5);
+
+      updateHUD(inp);
+    }
+
+    // Bots follow the racing line at their own speed
+    function updateBots(dt) {
+      const tr = S.track;
+      S.bots.forEach(bt => {
+        if (!bt.done) {
+          bt.raw += (bt.botV * (1 + 0.04 * Math.sin(S.elapsed * 0.6 + bt.phase))) * dt / tr.spacing;
+          if (bt.raw >= bt.startOff + LAPS * N && bt.finT == null) { bt.done = true; bt.finT = S.elapsed; }
+        }
+        // Position on the track from raw progress
+        const idx = ((bt.spawnIdx + Math.floor(bt.raw)) % N + N) % N;
+        const p = tr.pts[idx], nrm = tr.NR[idx], t = tr.T[idx];
+        const lat = Math.sin(S.elapsed * 0.4 + bt.phase) * tr.map.hw * 0.35;
+        bt.x = p[0] + nrm[0] * lat;
+        bt.y = p[1] + nrm[1] * lat;
+        bt.th = Math.atan2(t[1], t[0]);
+      });
+    }
+
+    function updateHUD(inp) {
+      const b = S.b;
+      if (!b) return;
+      const kmh = b.v * 3.6;
+      const top = b.spec.vmax * 3.6;
+      $('hudSpeed').textContent = Math.round(kmh);
+      $('hudSpeedBar').style.width = Math.min(100, kmh / top * 100) + '%';
+      const gear = Math.min(6, 1 + Math.floor(b.v / (b.spec.vmax / 6)));
+      $('hudGear').textContent = gear;
+      $('hudLean').textContent = 'Lean ' + Math.round(Math.abs(b.lean) * DEG) + '°';
+
+      if (S.trial) {
+        $('hudMain').textContent = fmtSec(S.elapsed, true);
+        $('hudSub').textContent = `Lap ${Math.min(S.lapsDone + 1, LAPS)} of ${LAPS}` + (S.lapTimes.length ? ` · last ${fmtSec(S.lapTimes[S.lapTimes.length - 1], true)}` : '');
+      } else {
+        $('hudMain').textContent = fmtSec(S.elapsed, true);
+        const pos = standings().findIndex(r => r.id === me.id) + 1;
+        const ord = ['1st', '2nd', '3rd', '4th', '5th', '6th'][Math.max(0, pos - 1)] || pos + 'th';
+        $('hudSub').textContent = `Lap ${Math.min(S.lapsDone + 1, LAPS)} of ${LAPS} · ${ord}`;
+      }
+      renderPositions();
+    }
+
+    /* ====================================================================
+       RENDERING
+       ==================================================================== */
+    const cv = $('view');
+    const ctx = cv.getContext('2d');
+    const view = { W: 0, H: 0 };
+    let DPR = 1;
+    const DEG = 180 / Math.PI;
+
+    function resizeCanvas() {
+      const r = cv.getBoundingClientRect();
+      DPR = Math.min(2, window.devicePixelRatio || 1);
+      view.W = r.width;
+      view.H = r.height;
+      cv.width = Math.max(1, Math.round(r.width * DPR));
+      cv.height = Math.max(1, Math.round(r.height * DPR));
+    }
+
+    function pathOffset(tr, off) {
+      const P = tr.pts, NR = tr.NR;
+      ctx.beginPath();
+      for (let i = 0; i <= N; i++) {
+        const k = i % N;
+        const x = P[k][0] + NR[k][0] * off, y = P[k][1] + NR[k][1] * off;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+    }
+
+    function kerbSegments(tr, off, parity, color) {
+      const P = tr.pts, NR = tr.NR;
+      ctx.beginPath();
+      for (let i = parity; i < N; i += 4) {
+        const j = (i + 1) % N;
+        ctx.moveTo(P[i][0] + NR[i][0] * off, P[i][1] + NR[i][1] * off);
+        ctx.lineTo(P[j][0] + NR[j][0] * off, P[j][1] + NR[j][1] * off);
+      }
+      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = color;
+      ctx.stroke();
+    }
+
+    function roundRect(x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    function drawTrack(tr, zoom, x0, y0, x1, y1) {
+      const map = tr.map, hw = map.hw, P = tr.pts, NR = tr.NR;
+
+      ctx.fillStyle = map.grass;
+      ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+
+      ctx.strokeStyle = 'rgba(139,92,246,0.10)';
+      ctx.lineWidth = 1 / zoom;
+      ctx.beginPath();
+      for (let gx = Math.floor(x0 / 40) * 40; gx <= x1; gx += 40) { ctx.moveTo(gx, y0); ctx.lineTo(gx, y1); }
+      for (let gy = Math.floor(y0 / 40) * 40; gy <= y1; gy += 40) { ctx.moveTo(x0, gy); ctx.lineTo(x1, gy); }
+      ctx.stroke();
+
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+
+      pathOffset(tr, 0);
+      ctx.lineWidth = 2 * (hw + map.runoff);
+      ctx.strokeStyle = map.runoffColor;
+      ctx.stroke();
+
+      pathOffset(tr, 0);
+      ctx.lineWidth = 2 * hw;
+      ctx.strokeStyle = map.road;
+      ctx.stroke();
+
+      if (map.neon) {
+        ctx.shadowColor = map.accent;
+        ctx.shadowBlur = 14;
+        pathOffset(tr, hw + 0.35);
+        ctx.lineWidth = 0.35; ctx.strokeStyle = map.accent; ctx.stroke();
+        pathOffset(tr, -hw - 0.35);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+      }
+
+      pathOffset(tr, hw);
+      ctx.lineWidth = 0.35; ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.stroke();
+      pathOffset(tr, -hw);
+      ctx.stroke();
+
+      ctx.setLineDash([2.5, 3.5]);
+      pathOffset(tr, 0);
+      ctx.lineWidth = 0.25; ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.stroke();
+      ctx.setLineDash([]);
+
+      kerbSegments(tr, hw + 0.7, 0, map.kerbA);
+      kerbSegments(tr, hw + 0.7, 2, '#e2e8f0');
+      kerbSegments(tr, -hw - 0.7, 0, map.kerbA);
+      kerbSegments(tr, -hw - 0.7, 2, '#e2e8f0');
+
+      // Start / finish line
+      ctx.setLineDash([1, 1]);
+      ctx.lineWidth = 1; ctx.strokeStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(P[0][0] - NR[0][0] * hw, P[0][1] - NR[0][1] * hw);
+      ctx.lineTo(P[0][0] + NR[0][0] * hw, P[0][1] + NR[0][1] * hw);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Bike drawn from above: wheels, frame, rider with helmet, and a lean shift
+    function drawBike(x, y, th, lean, color) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(th);
+
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.beginPath(); ctx.ellipse(0.2, 0.25, 1.4, 0.55, 0, 0, TAU); ctx.fill();
+
+      ctx.fillStyle = '#0b0f19';
+      ctx.fillRect(0.7, -0.14, 0.6, 0.28);
+      ctx.fillRect(-1.3, -0.14, 0.6, 0.28);
+
+      ctx.fillStyle = color;
+      roundRect(-1.1, -0.22, 2.2, 0.44, 0.2); ctx.fill();
+
+      const ry = lean * 0.35;
+      ctx.fillStyle = 'rgba(15,23,42,0.85)';
+      ctx.beginPath(); ctx.arc(-0.15, ry, 0.42, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath(); ctx.arc(0.25, ry, 0.3, 0, TAU); ctx.fill();
+      ctx.fillStyle = color;
+      ctx.beginPath(); ctx.arc(0.3, ry, 0.16, 0, TAU); ctx.fill();
+
+      ctx.fillStyle = '#fef9c3';
+      ctx.fillRect(1.1, -0.1, 0.18, 0.2);
+      ctx.restore();
+    }
+
+    function render() {
+      const W = view.W, H = view.H;
+      if (!W || !S.track) return;
+      const tr = S.track, b = S.b;
+      const sp = b.v;
+      const zoom = (H / 30) * (1 - 0.2 * Math.min(1, sp / 50));
+
+      // Chase camera: behind the rider, heading up the screen
+      let dAng = b.th - S.camTh;
+      while (dAng > Math.PI) dAng -= TAU;
+      while (dAng < -Math.PI) dAng += TAU;
+      S.camTh += dAng * 0.12;
+      const fx = Math.cos(S.camTh), fy = Math.sin(S.camTh);
+      const ahead = 5 + Math.min(1, sp / 50) * 5;
+      const follow = 0.25;
+      S.cam.x += (b.x + fx * ahead - S.cam.x) * follow;
+      S.cam.y += (b.y + fy * ahead - S.cam.y) * follow;
+
+      S.cam.shake *= 0.9;
+      const shx = (Math.random() - 0.5) * S.cam.shake * 6;
+      const shy = (Math.random() - 0.5) * S.cam.shake * 6;
+
+      // Mirror-correct mapping: rider forward is screen up, left is screen left
+      const cs = Math.cos(S.camTh), sn = Math.sin(S.camTh);
+      const ex = W / 2 + shx - zoom * (sn * S.cam.x - cs * S.cam.y);
+      const ey = H / 2 + shy + zoom * (cs * S.cam.x + sn * S.cam.y);
+      S.tf = { zoom, cs, sn, ex, ey };
+      ctx.setTransform(DPR * sn * zoom, -DPR * cs * zoom, -DPR * cs * zoom, -DPR * sn * zoom, DPR * ex, DPR * ey);
+
+      const half = Math.hypot(W, H) / 2 / zoom + 5;
+      drawTrack(tr, zoom, S.cam.x - half, S.cam.y - half, S.cam.x + half, S.cam.y + half);
+
+      S.bots.forEach(bt => drawBike(bt.x, bt.y, bt.th, 0, bt.color));
+
+      if (S.online) {
+        Object.entries(R.remotes).forEach(([id, rm]) => {
+          if (!rm.st || rm.st.out || rm.dx == null || !present(id)) return;
+          drawBike(rm.dx, rm.dy, rm.dth, rm.st.lean || 0, rm.p.color);
+        });
+      }
+
+      drawBike(b.x, b.y, b.th, b.lean, S.myColor);
+      drawLabels();
+    }
+
+    // Position label above every rider (screen space, so text is not mirrored)
+    const ORDINALS = ['1st', '2nd', '3rd', '4th', '5th', '6th'];
+    function drawLabels() {
+      const tf = S.tf;
+      if (!tf) return;
+      const rank = {};
+      standings().forEach((r, i) => { rank[r.id] = i; });
+
+      const items = [];
+      S.bots.forEach(bt => items.push({ x: bt.x, y: bt.y, id: bt.id, name: bt.name, color: bt.color }));
+      if (S.online) {
+        Object.entries(R.remotes).forEach(([id, rm]) => {
+          if (!rm.st || rm.st.out || rm.dx == null || !present(id)) return;
+          items.push({ x: rm.dx, y: rm.dy, id, name: rm.p.name, color: rm.p.color });
+        });
+      }
+      items.push({ x: S.b.x, y: S.b.y, id: me.id, name: 'You', color: S.myColor });
+
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      ctx.font = '700 11px Inter, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      items.forEach(it => {
+        const px = tf.ex + tf.zoom * (tf.sn * it.x - tf.cs * it.y);
+        const py = tf.ey + tf.zoom * (-tf.cs * it.x - tf.sn * it.y) - 26;
+        const pos = rank[it.id] != null ? (ORDINALS[rank[it.id]] || `${rank[it.id] + 1}th`) : '';
+        const text = (pos ? pos + ' ' : '') + it.name;
+        const w = ctx.measureText(text).width + 20;
+        const x0 = px - w / 2;
+        ctx.fillStyle = 'rgba(7,11,20,0.85)';
+        ctx.fillRect(x0, py - 10, w, 20);
+        ctx.fillStyle = it.color;
+        ctx.fillRect(x0, py - 10, 4, 20);
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillText(text, x0 + 9, py);
+      });
+    }
+
+    /* ====================================================================
+       MINIMAP
+       ==================================================================== */
+    function drawMini() {
+      const m = $('mini');
+      const g = m.getContext('2d');
+      const W = m.width, H = m.height;
+      g.clearRect(0, 0, W, H);
+      g.fillStyle = 'rgba(7,11,20,0.9)';
+      g.fillRect(0, 0, W, H);
+      const tr = S.track;
+      if (!tr || !S.b) return;
+
+      const pad = 14;
+      const sc = Math.min((W - 2 * pad) / (tr.maxX - tr.minX), (H - 2 * pad) / (tr.maxY - tr.minY));
+      const ox = (W - (tr.maxX - tr.minX) * sc) / 2 - tr.minX * sc;
+      const oy = (H - (tr.maxY - tr.minY) * sc) / 2 - tr.minY * sc;
+      const P = (x, y) => [x * sc + ox, y * sc + oy];
+
+      g.beginPath();
+      tr.pts.forEach((p, i) => { const [x, y] = P(p[0], p[1]); if (i === 0) g.moveTo(x, y); else g.lineTo(x, y); });
+      g.closePath();
+      g.lineJoin = 'round';
+      g.strokeStyle = 'rgba(148,163,184,0.35)';
+      g.lineWidth = 2 * tr.map.hw * sc;
+      g.stroke();
+      g.strokeStyle = 'rgba(226,232,240,0.7)';
+      g.lineWidth = 1;
+      g.stroke();
+
+      // Start line dot
+      const [sx, sy] = P(tr.pts[0][0], tr.pts[0][1]);
+      g.fillStyle = '#ffffff';
+      g.beginPath(); g.arc(sx, sy, 2.5, 0, TAU); g.fill();
+
+      S.bots.forEach(bt => {
+        const [x, y] = P(bt.x, bt.y);
+        g.fillStyle = bt.color;
+        g.beginPath(); g.arc(x, y, 2.5, 0, TAU); g.fill();
+      });
+
+      if (S.online) {
+        Object.entries(R.remotes).forEach(([id, rm]) => {
+          if (!rm.st || rm.st.out || rm.dx == null || !present(id)) return;
+          const [x, y] = P(rm.dx, rm.dy);
+          g.fillStyle = rm.p.color;
+          g.beginPath(); g.arc(x, y, 2.5, 0, TAU); g.fill();
+        });
+      }
+
+      const [cx, cy] = P(S.b.x, S.b.y);
+      g.save();
+      g.translate(cx, cy);
+      g.rotate(S.b.th);
+      g.shadowColor = S.myColor; g.shadowBlur = 8;
+      g.fillStyle = S.myColor;
+      g.beginPath();
+      g.moveTo(6, 0); g.lineTo(-3.5, 4); g.lineTo(-3.5, -4); g.closePath();
+      g.fill();
+      g.restore();
+    }
+
+    /* ====================================================================
+       MAIN LOOP
+       ==================================================================== */
+    let lastT = 0;
+    function frame(ts) {
+      const now = ts / 1000;
+      const dt = Math.min(0.05, lastT ? now - lastT : 0.016);
+      lastT = now;
+      if (S.screen === 'game' && S.track) {
+        S.lastInput = readInput();
+        if (!S.paused && !S.done) update(dt);
+        if (S.online && R.connected) {
+          R.netT = (R.netT || 0);
+          R.netT += dt;
+          if (R.netT >= 0.08) { R.netT = 0; sendState(); }
+        }
+        updateRemotes(dt);
+        render();
+        drawMini();
+        if (S.online) {
+          R.lbT = (R.lbT || 0) + dt;
+          if (R.lbT > 0.25) { R.lbT = 0; renderPositions(); }
+        }
+      }
+      requestAnimationFrame(frame);
+    }
+
+    /* ====================================================================
+       INIT
+       ==================================================================== */
+    function applyLayout() {
+      document.body.classList.toggle('touch', touchDevice || innerWidth < 720);
+    }
+    let touchDevice = false;
+
+    window.addEventListener('resize', () => { applyLayout(); if (S.screen === 'game') resizeCanvas(); });
+
+    function startRoomFromSetup(asHost) {
+      if (!asHost) {
+        const code = $('roomCodeInput').value.trim().toUpperCase();
+        if (!code) { showToast('Enter a room code first.', 'error'); return; }
+        joinRoom(code, false);
+        return;
+      }
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = 'GMX-';
+      for (let i = 0; i < 3; i++) code += chars[Math.floor(Math.random() * chars.length)];
+      $('roomCodeInput').value = code;
+      joinRoom(code, true);
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      try {
+        if (localStorage.getItem('gamex_theme') === 'light') document.documentElement.classList.remove('dark');
+      } catch (e) {}
+      applyThemeIcon();
+      if (!soundOn) $('soundBtn').innerHTML = '<i class="fa-solid fa-volume-xmark text-rose-500"></i>';
+
+      const coarse = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
+      if (coarse || ('ontouchstart' in window && innerWidth < 700)) {
+        touchDevice = true;
+        $('touchPad').classList.remove('hidden');
+      }
+      applyLayout();
+      bindTouch();
+
+      $('roomCreateBtn').addEventListener('click', () => startRoomFromSetup(true));
+      $('roomJoinBtn').addEventListener('click', () => startRoomFromSetup(false));
+      $('roomLeaveBtn').addEventListener('click', () => { SFX.click(); leaveRoom(); renderSetup(); });
+
+      renderSetup();
+      requestAnimationFrame(frame);
+
+      if (urlRoom) {
+        S.online = true;
+        $('roomCodeInput').value = urlRoom;
+        if (sb) joinRoom(urlRoom, false);
+        else showToast('Room code loaded. Press Join once you are online.', 'info');
+        renderSetup();
+      }
+    });
+  </script>
+<script src="gamex-hub.js" data-game="bike-racing"></script>
+</body>
+</html>
